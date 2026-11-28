@@ -120,38 +120,17 @@ function renderDiagram(svg, project, opts) {
   // --- 接続線(カードの下に描く) ---
   const gConn = svgEl("g");
   svg.appendChild(gConn);
-  const labels = [];
   project.connections.forEach((cn) => {
     const a = pointOf(cn.from.card, cn.from.port);
     const b = pointOf(cn.to.card, cn.to.port);
     if (!a || !b) return;
     const color = CONNECTOR_COLORS[a.port.type] || "#555";
-    const mismatch = a.port.variant && b.port.variant && a.port.variant !== b.port.variant;
     const g = connGeom(a, b);
-    gConn.appendChild(
-      svgEl("path", {
-        d: g.d,
-        fill: "none",
-        stroke: color,
-        "stroke-width": 2.5,
-        "stroke-dasharray": mismatch ? "7 4" : "none",
-      })
-    );
+    // 実線のみ(説明タグは付けない)
+    gConn.appendChild(svgEl("path", { d: g.d, fill: "none", stroke: color, "stroke-width": 2.5 }));
     gConn.appendChild(
       svgEl("path", { d: g.d, fill: "none", stroke: "transparent", "stroke-width": 14, "data-conn": cn.id, style: "cursor:pointer" })
     );
-    let label = a.port.type + (a.port.variant ? " " + a.port.variant : "");
-    if (mismatch) label += " → " + b.port.variant + " ⚠";
-    const fromCard = cardMap[cn.from.card];
-    if (fromCard && fromCard.resolution) label += " | " + fromCard.resolution + (fromCard.fps ? "@" + fromCard.fps : "");
-    labels.push({ x: g.mx, y: g.my, text: label, color: color });
-  });
-  labels.forEach((l) => {
-    const w = textUnits(l.text) * 5.4 + 10;
-    gConn.appendChild(
-      svgEl("rect", { x: l.x - w / 2, y: l.y - 8, width: w, height: 15, rx: 3, fill: "#ffffff", stroke: l.color, "stroke-width": 0.8, "pointer-events": "none" })
-    );
-    svgText(gConn, l.text, l.x, l.y + 3.5, { size: 10, anchor: "middle", fill: "#222" });
   });
 
   // --- 機材カード ---
@@ -169,7 +148,7 @@ function renderDiagram(svg, project, opts) {
     g.appendChild(svgEl("rect", { x: 1, y: HEADER_H - 8, width: L.w - 2, height: 7, fill: headFill }));
     g.appendChild(svgEl("line", { x1: 0, y1: HEADER_H, x2: L.w, y2: HEADER_H, stroke: "#868e96", "stroke-width": 0.8 }));
     svgText(g, c.equipment.category, 10, 15, { size: 9, fill: "#555" });
-    svgText(g, clipText(c.equipment.name, 32), 10, 33, { size: 13, weight: "bold" });
+    svgText(g, clipText(cardName(c), 32), 10, 33, { size: 13, weight: "bold" });
     svgText(g, clipText(c.equipment.maker || "", 44), 10, 48, { size: 10, fill: "#444" });
 
     Object.keys(L.pos).forEach((pid) => {

@@ -148,6 +148,7 @@ function addCard(eq) {
   const n = project.cards.length;
   const card = {
     id: uid(),
+    name: eq.name,
     equipment: {
       id: eq.id,
       category: eq.category,
@@ -198,10 +199,46 @@ function addConnection(cardA, portIdA, cardB, portIdB) {
   return true;
 }
 
+// Quad は4本1組なので、どれか1本を消すと組ごと削除する
 function removeConnection(id) {
-  project.connections = project.connections.filter((cn) => cn.id !== id);
+  const target = project.connections.find((cn) => cn.id === id);
+  if (!target) return;
+  project.connections = project.connections.filter((cn) => (target.group ? cn.group !== target.group : cn.id !== id));
   markDirty();
   render();
+}
+
+// Quad: 1つの出力ポートから、接続先機材の別々のINPUTポート4つへ接続する
+function addQuad(cardA, portIdA, cardB, portIds) {
+  const pa = portOf(cardA, portIdA);
+  if (!pa || !isOutputPort(pa) || isPortUsed(cardA.id, portIdA)) {
+    toast("この機材のポートが選べません");
+    return false;
+  }
+  if (portIds.length !== 4 || new Set(portIds).size !== 4) {
+    toast("Quad は接続先のポートを重複なく4つ選んでください");
+    return false;
+  }
+  for (const id of portIds) {
+    const pb = portOf(cardB, id);
+    if (!pb || isPortUsed(cardB.id, id) || !canConnect(pa, pb)) {
+      toast("接続先のポートに接続できないものがあります");
+      return false;
+    }
+  }
+  const group = uid();
+  portIds.forEach((id) =>
+    project.connections.push({
+      id: uid(),
+      mode: "quad",
+      group: group,
+      from: { card: cardA.id, port: portIdA },
+      to: { card: cardB.id, port: id },
+    })
+  );
+  markDirty();
+  render();
+  return true;
 }
 
 // ---------- 右パネル(インスペクター) ----------
@@ -224,7 +261,7 @@ function renderInspector() {
           h(
             "li",
             {},
-            h("span", {}, c.equipment.name),
+            h("span", {}, cardName(c)),
             h("button", { class: "mini", onClick: () => { selectedCardId = c.id; render(); } }, "選択")
           )
         )
@@ -235,13 +272,32 @@ function renderInspector() {
   }
 
   box.append(
-    h("h2", {}, card.equipment.name),
-    h("p", { class: "muted" }, [card.equipment.maker, card.equipment.category, card.equipment.power_w ? card.equipment.power_w + " W" : null].filter(Boolean).join(" ・ ")),
+    h("h2", {}, cardName(card)),
+    h("p", { class: "muted" }, [card.equipment.name, card.equipment.maker, card.equipment.category, card.equipment.power_w ? card.equipment.power_w + " W" : null].filter(Boolean).join(" ・ ")),
     h(
       "div",
       { class: "add-row" },
       h("button", { onClick: () => { selectedCardId = null; render(); } }, "選択解除"),
       h("button", { class: "danger", onClick: () => { if (confirm("このカードをシートから外しますか?(接続も削除されます)")) removeCard(card.id); } }, "シートから外す")
+    )
+  );
+
+  // 名前(シート上だけで変更。ライブラリの機材は変わらない)
+  box.append(
+    h("h3", {}, "名前"),
+    h(
+      "div",
+      { class: "insp-sec" },
+      h(
+        "label",
+        {},
+        "シート上の名前",
+        h("input", {
+          value: card.name != null ? card.name : card.equipment.name,
+          placeholder: card.equipment.name,
+          onInput: (e) => { card.name = e.target.value; markDirty(); draw(); },
+        })
+      )
     )
   );
 
@@ -293,72 +349,121 @@ function accessorySection(card) {
 
 function connectionSection(card) {
   const sec = h("section", { class: "insp-sec" }, h("h3", {}, "接続先の登録"));
+
+  // --- 登録済みの接続一覧(Quad は4本まとめて1行) ---
   const ul = h("ul", { class: "conn-list" });
+  const seen = new Set();
   project.connections.forEach((cn) => {
     const isFrom = cn.from.card === card.id;
     if (!isFrom && cn.to.card !== card.id) return;
-    const me = isFrom ? cn.from : cn.to;
-    const other = isFrom ? cn.to : cn.from;
-    const oc = getCard(other.card);
-    if (!oc) return;
-    const mp = portOf(card, me.port);
-    const op = portOf(oc, other.port);
+    if (cn.group) {
+      if (seen.has(cn.group)) return;
+      seen.add(cn.group);
+    }
+    const members = cn.group ? project.connections.filter((x) => x.group === cn.group) : [cn];
+    const fromCard = getCard(cn.from.card);
+    const toCard = getCard(cn.to.card);
+    if (!fromCard || !toCard) return;
+    const fp = portOf(fromCard, cn.from.port);
+    const tps = members.map((m) => portOf(toCard, m.to.port)).filter(Boolean);
+    const fromText = fp ? portText(fp) : "?";
+    const toText = tps.map(portText).join(", ");
+    const kind = cn.group ? "Quad " : "";
+    const text = isFrom
+      ? fromText + " → " + kind + cardName(toCard) + " / " + toText
+      : toText + " ← " + kind + cardName(fromCard) + " / " + fromText;
     ul.append(
-      h(
-        "li",
-        {},
-        h("span", {}, (mp ? portText(mp) : "?") + (isFrom ? " → " : " ← ") + oc.equipment.name + " / " + (op ? portText(op) : "?")),
-        h("button", { class: "mini danger", onClick: () => removeConnection(cn.id) }, "✕")
-      )
+      h("li", {}, h("span", {}, text), h("button", { class: "mini danger", onClick: () => removeConnection(cn.id) }, "✕"))
     );
   });
   if (!ul.children.length) ul.append(h("li", { class: "muted" }, "接続はまだありません"));
   sec.append(ul);
 
-  const freePorts = expandPorts(card.equipment.ports).filter((p) => !isPortUsed(card.id, p.id));
+  // --- 新しい接続 ---
   const others = project.cards.filter((c) => c.id !== card.id);
   if (!others.length) {
     sec.append(h("p", { class: "muted" }, "接続するには、シートにもう1台機材を追加してください。"));
     return sec;
   }
-  if (!freePorts.length) {
-    sec.append(h("p", { class: "muted" }, "空いているポートがありません。"));
+  // この機材側は出力できる空きポートだけ(接続先は INPUT を持つ機材だけ)
+  const outPorts = expandPorts(card.equipment.ports).filter((p) => !isPortUsed(card.id, p.id) && isOutputPort(p));
+  if (!outPorts.length) {
+    sec.append(h("p", { class: "muted" }, "出力できる空きポートがありません。"));
     return sec;
   }
 
-  const selMy = h("select", {}, freePorts.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
-  const selCard = h("select", {}, others.map((c) => h("option", { value: c.id }, c.equipment.name)));
-  const selTarget = h("select", {});
-  const refresh = () => {
-    selTarget.innerHTML = "";
-    const my = freePorts.find((p) => p.id === selMy.value);
-    const oc = getCard(selCard.value);
-    const cand = my && oc ? expandPorts(oc.equipment.ports).filter((p) => !isPortUsed(oc.id, p.id) && orientPorts(my, p)) : [];
-    if (!cand.length) selTarget.append(h("option", { value: "" }, "(接続できるポートがありません)"));
-    cand.forEach((p) => selTarget.append(h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
-  };
-  selMy.addEventListener("change", refresh);
-  selCard.addEventListener("change", refresh);
-  refresh();
-
-  const addBtn = h(
-    "button",
-    {
-      class: "primary",
-      onClick: () => {
-        if (!selTarget.value) return toast("接続できるポートがありません");
-        addConnection(card, selMy.value, getCard(selCard.value), selTarget.value);
-      },
-    },
-    "接続を追加"
+  const selMode = h(
+    "select",
+    {},
+    h("option", { value: "single" }, "Single(1本)"),
+    h("option", { value: "quad" }, "Quad(4本)")
   );
+  const selMy = h("select", {}, outPorts.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
+  const selCard = h("select", {});
+  const targets = h("div", { class: "conn-form" });
+  const note = h("p", { class: "muted" });
+  const addBtn = h("button", { class: "primary" }, "接続を追加");
+
+  const need = () => (selMode.value === "quad" ? 4 : 1);
+  const myPort = () => outPorts.find((p) => p.id === selMy.value);
+  // 接続先として選べるポート = 同じコネクターの、空いている INPUT(IN/OUT 含む)
+  const candidates = (oc) => {
+    const my = myPort();
+    if (!my) return [];
+    return expandPorts(oc.equipment.ports).filter((p) => !isPortUsed(oc.id, p.id) && canConnect(my, p));
+  };
+
+  const refreshTargets = () => {
+    targets.innerHTML = "";
+    const oc = getCard(selCard.value);
+    if (!oc) {
+      note.textContent =
+        "選んだコネクターの INPUT を" + (need() === 4 ? "4つ以上" : "") + "持つ機材が、シートにありません。";
+      addBtn.disabled = true;
+      return;
+    }
+    note.textContent = "";
+    addBtn.disabled = false;
+    const cand = candidates(oc);
+    for (let i = 0; i < need(); i++) {
+      const sel = h("select", {}, cand.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
+      sel.value = cand[i].id;
+      targets.append(h("label", {}, need() === 4 ? "接続先のポート " + (i + 1) : "接続先のポート", sel));
+    }
+  };
+
+  const refreshCards = () => {
+    const prev = selCard.value;
+    selCard.innerHTML = "";
+    const list = others.filter((oc) => candidates(oc).length >= need());
+    list.forEach((oc) => selCard.append(h("option", { value: oc.id }, cardName(oc))));
+    if (list.some((oc) => oc.id === prev)) selCard.value = prev;
+    refreshTargets();
+  };
+
+  selMode.addEventListener("change", refreshCards);
+  selMy.addEventListener("change", refreshCards);
+  selCard.addEventListener("change", refreshTargets);
+  addBtn.addEventListener("click", () => {
+    const oc = getCard(selCard.value);
+    if (!oc) return;
+    const ids = [...targets.querySelectorAll("select")].map((s) => s.value);
+    if (ids.length !== need() || ids.some((v) => !v)) return toast("接続先のポートを選んでください");
+    if (new Set(ids).size !== ids.length) return toast("接続先のポートは重複しないように選んでください");
+    if (selMode.value === "quad") addQuad(card, selMy.value, oc, ids);
+    else addConnection(card, selMy.value, oc, ids[0]);
+  });
+  refreshCards();
+
   sec.append(
     h(
       "div",
       { class: "conn-form" },
-      h("label", {}, "この機材のポート", selMy),
+      h("label", {}, "接続方法", selMode),
+      h("label", {}, "この機材のポート(出力)", selMy),
       h("label", {}, "接続先の機材", selCard),
-      h("label", {}, "接続先のポート", selTarget),
+      targets,
+      note,
       addBtn
     )
   );
@@ -399,7 +504,6 @@ svg.addEventListener("pointerdown", (e) => {
       fill: "none",
       stroke: CONNECTOR_COLORS[start.port.type] || "#555",
       "stroke-width": 2.5,
-      "stroke-dasharray": "6 4",
       "pointer-events": "none",
     });
     svg.appendChild(path);
@@ -493,7 +597,9 @@ function openEquipmentDialog(eq) {
   $("#f-voltage").value = eq && eq.rated_voltage != null ? eq.rated_voltage : "";
   $("#f-current").value = eq && eq.rated_current != null ? eq.rated_current : "";
   $("#f-power").value = eq && eq.power_w != null ? eq.power_w : "";
-  formPorts = eq ? JSON.parse(JSON.stringify(eq.ports || [])) : [{ io: "INPUT", type: "HDMI", variant: "2.0", qty: 1 }];
+  formPorts = eq
+    ? (eq.ports || []).map((p) => ({ io: p.io, type: p.type, qty: p.qty || 1 }))
+    : [{ io: "INPUT", type: "HDMI", qty: 1 }];
   $("#eq-msg").textContent = "";
   renderPortRows();
   $("#eq-dialog").showModal();
@@ -503,21 +609,11 @@ function renderPortRows() {
   const box = $("#f-ports");
   box.innerHTML = "";
   formPorts.forEach((p, i) => {
-    const variants = CONNECTORS[p.type] || [];
     const ioSel = h("select", { value: p.io, onChange: (e) => { p.io = e.target.value; } }, IO_OPTIONS.map((o) => h("option", { value: o }, o)));
-    const typeSel = h(
-      "select",
-      { value: p.type, onChange: (e) => { p.type = e.target.value; p.variant = (CONNECTORS[p.type] || [])[0] || ""; renderPortRows(); } },
-      Object.keys(CONNECTORS).map((t) => h("option", { value: t }, t))
-    );
-    const varSel = h(
-      "select",
-      { value: p.variant, disabled: !variants.length, onChange: (e) => { p.variant = e.target.value; } },
-      variants.length ? variants.map((v) => h("option", { value: v }, v)) : [h("option", { value: "" }, "—")]
-    );
+    const typeSel = h("select", { value: p.type, onChange: (e) => { p.type = e.target.value; } }, CONNECTOR_TYPES.map((t) => h("option", { value: t }, t)));
     const qty = h("input", { type: "number", min: 1, max: 99, value: p.qty || 1, onInput: (e) => { p.qty = parseInt(e.target.value, 10) || 1; } });
     const del = h("button", { type: "button", class: "mini danger", onClick: () => { formPorts.splice(i, 1); renderPortRows(); } }, "✕");
-    box.append(h("div", { class: "port-row" }, ioSel, typeSel, varSel, h("span", {}, "×"), qty, del));
+    box.append(h("div", { class: "port-row" }, ioSel, typeSel, h("span", {}, "×"), qty, del));
   });
   if (!formPorts.length) box.append(h("p", { class: "muted" }, "コネクターが未登録です"));
 }
@@ -535,7 +631,7 @@ function updatePowerFromVA() {
 $("#f-voltage").addEventListener("input", updatePowerFromVA);
 $("#f-current").addEventListener("input", updatePowerFromVA);
 $("#btn-add-port").addEventListener("click", () => {
-  formPorts.push({ io: "INPUT", type: "HDMI", variant: "2.0", qty: 1 });
+  formPorts.push({ io: "INPUT", type: "HDMI", qty: 1 });
   renderPortRows();
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
@@ -552,7 +648,6 @@ $("#eq-form").addEventListener("submit", async (e) => {
     ports: formPorts.map((p) => ({
       io: p.io,
       type: p.type,
-      variant: (CONNECTORS[p.type] || []).length ? p.variant : "",
       qty: Math.max(1, parseInt(p.qty, 10) || 1),
     })),
   };

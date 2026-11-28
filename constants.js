@@ -15,14 +15,8 @@ function isAudioCategory(c) {
   return i >= AUDIO_START_INDEX;
 }
 
-// コネクターの種類と選択肢
-const CONNECTORS = {
-  BNC: ["HD", "3G", "12G"],
-  HDMI: ["1.3~1.4", "2.0", "2.1"],
-  XLR: [],
-  NL4: [],
-  LAN: ["RJ-45", "etherCON"],
-};
+// コネクターの種類(詳細規格は選ばない)
+const CONNECTOR_TYPES = ["BNC", "HDMI", "XLR", "NL4", "LAN"];
 const IO_OPTIONS = ["INPUT", "OUTPUT", "IN/OUT"];
 
 const CONNECTOR_COLORS = {
@@ -57,7 +51,6 @@ function expandPorts(ports) {
         id: pi + "-" + n,
         io: p.io,
         type: p.type,
-        variant: p.variant || "",
         label: ioShort(p.io) + " " + p.type + " " + counters[key],
       });
     }
@@ -66,7 +59,12 @@ function expandPorts(ports) {
 }
 
 function portText(p) {
-  return p.label + (p.variant ? " " + p.variant : "");
+  return p.label;
+}
+
+// シート上のカード名(自由に変更可能。空なら機材の製品名)
+function cardName(card) {
+  return (card.name && card.name.trim()) || card.equipment.name;
 }
 
 // from → to に接続できるか(コネクター種類が同じで、出力側→入力側)
@@ -75,6 +73,11 @@ function canConnect(from, to) {
   const fromOk = from.io === "OUTPUT" || from.io === "IN/OUT";
   const toOk = to.io === "INPUT" || to.io === "IN/OUT";
   return fromOk && toOk;
+}
+
+// 出力側として使えるポートか
+function isOutputPort(p) {
+  return p.io === "OUTPUT" || p.io === "IN/OUT";
 }
 
 // 2つのポートの向きを決める。接続できなければ null
