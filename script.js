@@ -66,7 +66,19 @@ const isPortUsed = (cardId, portId) =>
   );
 
 // ---------- 描画 ----------
+// ドラッグ中は1フレームに1回だけ描き直す(ルート計算があるため)
+let drawQueued = false;
+function scheduleDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    draw();
+  });
+}
+
 function draw() {
+  project.cards.forEach(fitCardInSheet); // カードは常にシートの中に収める
   renderDiagram(svg, project, { selectedId: selectedCardId, zoom: zoom });
   const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
   $("#total-power").textContent = "合計消費電力: " + Math.round(total * 100) / 100 + " W";
@@ -623,22 +635,24 @@ window.addEventListener("pointermove", (e) => {
     const c = getCard(drag.id);
     if (!c) return;
     const L = layoutCard(c);
-    c.x = clamp(p.x - drag.dx, 12, ART_W - L.w - 12);
-    c.y = clamp(p.y - drag.dy, 12, ART_H - FOOTER_H - L.h - 8);
+    c.x = clamp(p.x - drag.dx, CARD_PAD, ART_W - CARD_PAD - L.w);
+    c.y = clamp(p.y - drag.dy, CARD_PAD, CARD_BOTTOM - L.h);
     drag.moved = true;
-    draw();
+    scheduleDraw();
   } else if (drag.type === "resize") {
     const c = getCard(drag.id);
     if (!c) return;
     const L = layoutCard(c);
-    c.w = clamp(p.x - drag.dx - c.x, MIN_CARD_W, ART_W - 12 - c.x);
-    c.h = clamp(p.y - drag.dy - c.y, L.minH, ART_H - FOOTER_H - 8 - c.y);
+    c.w = clamp(p.x - drag.dx - c.x, MIN_CARD_W, ART_W - CARD_PAD - c.x);
+    c.h = clamp(p.y - drag.dy - c.y, L.minH, CARD_BOTTOM - c.y);
     drag.moved = true;
-    draw();
+    scheduleDraw();
   } else {
     drag.paths.forEach((path, i) => {
       const st = drag.starts[i];
-      path.setAttribute("d", connGeom(st.pt, { x: p.x, y: p.y, side: st.endSide }).d);
+      // プレビュー線もシートの外へ出さない
+      const q = { x: clamp(p.x, ROUTE_BOUNDS.x0, ROUTE_BOUNDS.x1), y: clamp(p.y, ROUTE_BOUNDS.y0, ROUTE_BOUNDS.y1), side: st.endSide };
+      path.setAttribute("d", connGeom(st.pt, q).d);
     });
   }
 });

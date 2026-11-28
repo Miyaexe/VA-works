@@ -5,6 +5,16 @@ const ART_H = 1122; // A3横 297mm
 const FOOTER_H = 56;
 const CARD_W = 240;
 const MIN_CARD_W = 180;
+// カードを置ける範囲(左右・上は CARD_PAD の内側、下はフッターの手前まで)
+const CARD_PAD = 28;
+const CARD_BOTTOM = ART_H - FOOTER_H - 20;
+// 配線ルート
+const ROUTE_STUB = 14;      // ポートからまっすぐ出す長さ
+const ROUTE_MARGIN = 6;     // カードと線のあいだの最小すきま
+const ROUTE_LANES = [0, 8, 16]; // カードの外側に用意する通り道(重なりを避けるため複数)
+const ROUTE_BEND = 24;      // 1回曲がるごとのコスト(曲がりの少ないルートを優先)
+const ROUTE_SHARE = 0.7;    // 他の線と同じ道を通るときの追加コスト(重なりを避ける)
+const ROUTE_BOUNDS = { x0: 12, y0: 12, x1: ART_W - 12, y1: ART_H - FOOTER_H - 6 };
 const PORT_ROW = 18;
 const HEADER_H = 56;
 const INFO_LINE = 14;
@@ -52,12 +62,18 @@ function layoutCard(card) {
   const rightPorts = ports.filter((p) => p.io !== "INPUT");
   const rows = Math.max(leftPorts.length, rightPorts.length);
   const portsH = rows ? rows * PORT_ROW + 10 : 0;
-  const info = cardInfoLines(card);
+  const maxH = CARD_BOTTOM - CARD_PAD;
+  let info = cardInfoLines(card);
+  const room = Math.floor((maxH - HEADER_H - portsH - 6 - 12) / INFO_LINE);
+  if (info.length > room) {
+    const keep = Math.max(room - 1, 0);
+    info = info.slice(0, keep).concat(["…ほか" + (info.length - keep) + "件"]);
+  }
   const infoH = info.length ? info.length * INFO_LINE + 12 : 0;
   // 幅・高さは card.w / card.h(マウスで変更)。高さは内容が収まる最小値より小さくならない
-  const w = Math.max(MIN_CARD_W, card.w || CARD_W);
+  const w = clamp(card.w || CARD_W, MIN_CARD_W, ART_W - CARD_PAD * 2);
   const minH = HEADER_H + portsH + infoH + 6;
-  const h = Math.max(minH, card.h || 0);
+  const h = Math.min(maxH, Math.max(minH, card.h || 0));
   const pos = {};
   leftPorts.forEach((p, i) => {
     pos[p.id] = { x: 0, y: HEADER_H + 5 + i * PORT_ROW + PORT_ROW / 2, side: "L", port: p };
@@ -85,6 +101,232 @@ function connGeom(a, b) {
     mx: (a.x + 3 * c1x + 3 * c2x + b.x) / 8,
     my: (a.y + b.y) / 2,
   };
+}
+
+// ---------- シートからはみ出さない配置 ----------
+// カードを置ける範囲(左右・上は CARD_PAD、下はフッターの手前まで)
+function fitCardInSheet(card) {
+  if (!Number.isFinite(card.x)) card.x = 30;
+  if (!Number.isFinite(card.y)) card.y = 30;
+  if (card.w) card.w = Math.round(clamp(card.w, MIN_CARD_W, ART_W - CARD_PAD * 2));
+  if (card.h) card.h = Math.round(card.h);
+  const L = layoutCard(card);
+  card.x = Math.round(clamp(card.x, CARD_PAD, ART_W - CARD_PAD - L.w));
+  card.y = Math.round(clamp(card.y, CARD_PAD, CARD_BOTTOM - L.h));
+  if (card.h && card.h > L.h) card.h = L.h;
+}
+
+// ---------- 配線ルート(カードを避けて、いちばん短いルートを探す) ----------
+// 直角に曲がる線で、カードの外側だけを通る。曲がる回数が少なく、ほかの線と重ならないルートを優先する。
+// ルートが見つからない場合だけ null を返し、呼び出し側が曲線で代用する。
+
+function roundedPath(pts, r) {
+  let d = "M" + pts[0].x + "," + pts[0].y;
+  for (let k = 1; k < pts.length - 1; k++) {
+    const p0 = pts[k - 1], v = pts[k], p1 = pts[k + 1];
+    const l1 = Math.hypot(p0.x - v.x, p0.y - v.y);
+    const l2 = Math.hypot(p1.x - v.x, p1.y - v.y);
+    const rr = Math.min(r, l1 / 2, l2 / 2);
+    const sx = v.x + ((p0.x - v.x) / l1) * rr, sy = v.y + ((p0.y - v.y) / l1) * rr;
+    const ex = v.x + ((p1.x - v.x) / l2) * rr, ey = v.y + ((p1.y - v.y) / l2) * rr;
+    d += " L" + sx + "," + sy + " Q" + v.x + "," + v.y + " " + ex + "," + ey;
+  }
+  const last = pts[pts.length - 1];
+  return d + " L" + last.x + "," + last.y;
+}
+
+function simplifyPoints(pts) {
+  const out = [];
+  pts.forEach((p) => {
+    const q = out[out.length - 1];
+    if (q && Math.abs(q.x - p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01) return;
+    out.push({ x: p.x, y: p.y });
+  });
+  for (let k = out.length - 2; k >= 1; k--) {
+    const a = out[k - 1], b = out[k], c = out[k + 1];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 0.01) out.splice(k, 1);
+  }
+  return out;
+}
+
+function routeConnections(project, layouts, pointOf) {
+  const out = {};
+  const M = ROUTE_MARGIN, B = ROUTE_BOUNDS, EPS = 0.01;
+
+  // 通れない場所 = カード(まわりに少し余白を足した長方形の内側)
+  const rects = project.cards.map((c) => {
+    const L = layouts[c.id];
+    return { x0: c.x - M, y0: c.y - M, x1: c.x + L.w + M, y1: c.y + L.h + M };
+  });
+
+  // 接続ごとの出入口。ポートからまっすぐ ROUTE_STUB だけ外へ出た点(S, E)の間をつなぐ
+  const jobs = [];
+  project.connections.forEach((cn) => {
+    const a = pointOf(cn.from.card, cn.from.port);
+    const b = pointOf(cn.to.card, cn.to.port);
+    if (!a || !b) return;
+    const da = a.side === "R" ? 1 : -1;
+    const db = b.side === "R" ? 1 : -1;
+    jobs.push({ id: cn.id, a: a, b: b, da: da, db: db, S: { x: a.x + da * ROUTE_STUB, y: a.y }, E: { x: b.x + db * ROUTE_STUB, y: b.y } });
+  });
+  if (!jobs.length) return out;
+
+  // 線を通せる位置の候補(出入口の座標・カードの外側のレーン・シートの端)
+  const half = (v) => Math.round(v * 2) / 2;
+  const xset = new Set(), yset = new Set();
+  const addX = (v) => { v = half(v); if (v >= B.x0 && v <= B.x1) xset.add(v); };
+  const addY = (v) => { v = half(v); if (v >= B.y0 && v <= B.y1) yset.add(v); };
+  jobs.forEach((j) => {
+    addX(j.S.x); addX(j.E.x); addX((j.S.x + j.E.x) / 2);
+    addY(j.S.y); addY(j.E.y);
+  });
+  rects.forEach((r) =>
+    ROUTE_LANES.forEach((l) => {
+      addX(r.x0 - l); addX(r.x1 + l); addY(r.y0 - l); addY(r.y1 + l);
+    })
+  );
+  addX(B.x0 + 4); addX(B.x1 - 4); addY(B.y0 + 4); addY(B.y1 - 4);
+  const xs = [...xset].sort((p, q) => p - q);
+  const ys = [...yset].sort((p, q) => p - q);
+  const nx = xs.length, ny = ys.length;
+  if (nx < 2 || ny < 2) return out;
+  const xi = new Map(xs.map((v, i) => [v, i]));
+  const yi = new Map(ys.map((v, i) => [v, i]));
+
+  // 格子の辺のうち、カードを横切るものを通行止めにする
+  const hb = new Uint8Array(ny * (nx - 1)); // 横方向の辺 (i,j)→(i+1,j)
+  const vb = new Uint8Array(nx * (ny - 1)); // 縦方向の辺 (i,j)→(i,j+1)
+  rects.forEach((r) => {
+    for (let j = 0; j < ny; j++) {
+      const y = ys[j];
+      if (y > r.y0 + EPS && y < r.y1 - EPS)
+        for (let i = 0; i < nx - 1; i++) if (xs[i + 1] > r.x0 + EPS && xs[i] < r.x1 - EPS) hb[j * (nx - 1) + i] = 1;
+    }
+    for (let i = 0; i < nx; i++) {
+      const x = xs[i];
+      if (x > r.x0 + EPS && x < r.x1 - EPS)
+        for (let j = 0; j < ny - 1; j++) if (ys[j + 1] > r.y0 + EPS && ys[j] < r.y1 - EPS) vb[i * (ny - 1) + j] = 1;
+    }
+  });
+  const huse = new Uint8Array(hb.length);
+  const vuse = new Uint8Array(vb.length);
+
+  // A* 探索(状態 = 格子の点 × 進んでいる向き。向きを変えるとコスト加算)
+  const N = nx * ny * 4;
+  const g = new Float64Array(N);
+  const stamp = new Int32Array(N);
+  const closed = new Int32Array(N);
+  const par = new Int32Array(N);
+  const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1]; // 0:右 1:左 2:下 3:上
+  let gen = 0;
+
+  jobs.forEach((job) => {
+    gen++;
+    const si = xi.get(half(job.S.x)), sj = yi.get(half(job.S.y));
+    const ei = xi.get(half(job.E.x)), ej = yi.get(half(job.E.y));
+    if (si === undefined || sj === undefined || ei === undefined || ej === undefined) return;
+    const toward = job.db > 0 ? 1 : 0; // E に着くときの、ポートへ向かう向き
+    const midX = (job.S.x + job.E.x) / 2; // 同じ長さなら、2点の中間あたりで曲がるルートを選ぶ
+    const sid = (i, j, d) => (j * nx + i) * 4 + d;
+    const hfun = (i, j) => Math.abs(xs[i] - xs[ei]) + Math.abs(ys[j] - ys[ej]);
+
+    const hf = [], hid = [];
+    const push = (f, id) => {
+      let k = hf.length;
+      hf.push(f); hid.push(id);
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hf[p] <= f) break;
+        hf[k] = hf[p]; hid[k] = hid[p]; k = p;
+      }
+      hf[k] = f; hid[k] = id;
+    };
+    const pop = () => {
+      const f0 = hf[0], id0 = hid[0];
+      const f = hf.pop(), id = hid.pop();
+      const n = hf.length;
+      if (n > 0) {
+        let k = 0;
+        for (;;) {
+          let c = 2 * k + 1;
+          if (c >= n) break;
+          if (c + 1 < n && hf[c + 1] < hf[c]) c++;
+          if (hf[c] >= f) break;
+          hf[k] = hf[c]; hid[k] = hid[c]; k = c;
+        }
+        hf[k] = f; hid[k] = id;
+      }
+      return [f0, id0];
+    };
+
+    const d0 = job.da > 0 ? 0 : 1; // 最初はポートから外へ向かう向き(戻る向きは禁止)
+    const start = sid(si, sj, d0);
+    stamp[start] = gen; g[start] = 0; par[start] = -1;
+    push(hfun(si, sj), start);
+
+    let found = -1;
+    while (hf.length) {
+      const [, id] = pop();
+      if (id < 0) { found = -id - 1; break; }
+      if (closed[id] === gen) continue;
+      closed[id] = gen;
+      const d = id & 3;
+      const cell = id >> 2;
+      const i = cell % nx, j = (cell - i) / nx;
+      if (i === ei && j === ej) {
+        push(g[id] + (d === toward ? 0 : ROUTE_BEND), -id - 1); // 終点: 最後の曲がり分を足して確定待ち
+        continue;
+      }
+      for (let nd = 0; nd < 4; nd++) {
+        if (nd === (d ^ 1)) continue;
+        const ni = i + DX[nd], nj = j + DY[nd];
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= ny) continue;
+        let blocked, used, len;
+        if (nd < 2) {
+          const k = j * (nx - 1) + (nd === 0 ? i : ni);
+          blocked = hb[k]; used = huse[k]; len = Math.abs(xs[ni] - xs[i]);
+        } else {
+          const k = i * (ny - 1) + (nd === 2 ? j : nj);
+          blocked = vb[k]; used = vuse[k]; len = Math.abs(ys[nj] - ys[j]);
+          len += len * Math.abs(xs[i] - midX) * 0.0003; // ごくわずかな偏りだけ(経路の長さは変えない)
+        }
+        if (blocked) continue;
+        const ng = g[id] + len * (1 + (used ? ROUTE_SHARE : 0)) + (nd !== d ? ROUTE_BEND : 0);
+        const t = sid(ni, nj, nd);
+        if (stamp[t] !== gen || ng < g[t]) {
+          stamp[t] = gen; g[t] = ng; par[t] = id;
+          push(ng + hfun(ni, nj), t);
+        }
+      }
+    }
+    if (found < 0) return; // ルートなし → 呼び出し側が曲線で代用
+
+    const chain = [];
+    for (let s = found; s !== -1; s = par[s]) chain.push(s);
+    chain.reverse();
+    const nodes = [];
+    chain.forEach((s, k) => {
+      const cell = s >> 2;
+      const i = cell % nx, j = (cell - i) / nx;
+      nodes.push({ x: xs[i], y: ys[j] });
+      if (k > 0) {
+        const pc = chain[k - 1] >> 2;
+        const pi = pc % nx, pj = (pc - pi) / nx;
+        const nd = s & 3;
+        if (nd < 2) {
+          const key = j * (nx - 1) + (nd === 0 ? pi : i);
+          huse[key] = Math.min(255, huse[key] + 1);
+        } else {
+          const key = i * (ny - 1) + (nd === 2 ? pj : j);
+          vuse[key] = Math.min(255, vuse[key] + 1);
+        }
+      }
+    });
+    const pts = simplifyPoints([{ x: job.a.x, y: job.a.y }].concat(nodes, [{ x: job.b.x, y: job.b.y }]));
+    out[job.id] = roundedPath(pts, 8);
+  });
+  return out;
 }
 
 function renderDiagram(svg, project, opts) {
@@ -124,16 +366,17 @@ function renderDiagram(svg, project, opts) {
   // --- 接続線(カードの下に描く) ---
   const gConn = svgEl("g");
   svg.appendChild(gConn);
+  const routes = routeConnections(project, layouts, pointOf);
   project.connections.forEach((cn) => {
     const a = pointOf(cn.from.card, cn.from.port);
     const b = pointOf(cn.to.card, cn.to.port);
     if (!a || !b) return;
     const color = CONNECTOR_COLORS[a.port.type] || "#555";
-    const g = connGeom(a, b);
+    const d = routes[cn.id] || connGeom(a, b).d; // ルートが見つからないときだけ曲線
     // 実線のみ(説明タグは付けない)
-    gConn.appendChild(svgEl("path", { d: g.d, fill: "none", stroke: color, "stroke-width": 2.5 }));
+    gConn.appendChild(svgEl("path", { d: d, fill: "none", stroke: color, "stroke-width": 2.5 }));
     gConn.appendChild(
-      svgEl("path", { d: g.d, fill: "none", stroke: "transparent", "stroke-width": 14, "data-conn": cn.id, style: "cursor:pointer" })
+      svgEl("path", { d: d, fill: "none", stroke: "transparent", "stroke-width": 14, "data-conn": cn.id, style: "cursor:pointer" })
     );
   });
 
