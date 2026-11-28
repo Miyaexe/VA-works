@@ -4,6 +4,7 @@ const ART_W = 1587; // A3横 420mm を 96dpi で換算
 const ART_H = 1122; // A3横 297mm
 const FOOTER_H = 56;
 const CARD_W = 240;
+const MIN_CARD_W = 180;
 const PORT_ROW = 18;
 const HEADER_H = 56;
 const INFO_LINE = 14;
@@ -53,15 +54,18 @@ function layoutCard(card) {
   const portsH = rows ? rows * PORT_ROW + 10 : 0;
   const info = cardInfoLines(card);
   const infoH = info.length ? info.length * INFO_LINE + 12 : 0;
-  const h = HEADER_H + portsH + infoH + 6;
+  // 幅・高さは card.w / card.h(マウスで変更)。高さは内容が収まる最小値より小さくならない
+  const w = Math.max(MIN_CARD_W, card.w || CARD_W);
+  const minH = HEADER_H + portsH + infoH + 6;
+  const h = Math.max(minH, card.h || 0);
   const pos = {};
   leftPorts.forEach((p, i) => {
     pos[p.id] = { x: 0, y: HEADER_H + 5 + i * PORT_ROW + PORT_ROW / 2, side: "L", port: p };
   });
   rightPorts.forEach((p, i) => {
-    pos[p.id] = { x: CARD_W, y: HEADER_H + 5 + i * PORT_ROW + PORT_ROW / 2, side: "R", port: p };
+    pos[p.id] = { x: w, y: HEADER_H + 5 + i * PORT_ROW + PORT_ROW / 2, side: "R", port: p };
   });
-  return { w: CARD_W, h: h, pos: pos, info: info, portsH: portsH };
+  return { w: w, h: h, minH: minH, pos: pos, info: info, portsH: portsH };
 }
 
 function portPoint(card, portId) {
@@ -148,15 +152,16 @@ function renderDiagram(svg, project, opts) {
     g.appendChild(svgEl("rect", { x: 1, y: HEADER_H - 8, width: L.w - 2, height: 7, fill: headFill }));
     g.appendChild(svgEl("line", { x1: 0, y1: HEADER_H, x2: L.w, y2: HEADER_H, stroke: "#868e96", "stroke-width": 0.8 }));
     svgText(g, c.equipment.category, 10, 15, { size: 9, fill: "#555" });
-    svgText(g, clipText(cardName(c), 32), 10, 33, { size: 13, weight: "bold" });
-    svgText(g, clipText(c.equipment.maker || "", 44), 10, 48, { size: 10, fill: "#444" });
+    // 幅に合わせて表示できる文字数を変える(全角=2、半角=1で数える)
+    svgText(g, clipText(cardName(c), Math.floor((L.w - 20) / 7.2)), 10, 33, { size: 13, weight: "bold" });
+    svgText(g, clipText(c.equipment.maker || "", Math.floor((L.w - 20) / 5.2)), 10, 48, { size: 10, fill: "#444" });
 
     Object.keys(L.pos).forEach((pid) => {
       const p = L.pos[pid];
       const color = CONNECTOR_COLORS[p.port.type] || "#555";
       const isUsed = used.has(c.id + ":" + pid);
       g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: 5, fill: isUsed ? color : "#ffffff", stroke: color, "stroke-width": 2 }));
-      svgText(g, clipText(portText(p.port), 21), p.side === "L" ? 11 : L.w - 11, p.y + 3.5, {
+      svgText(g, clipText(portText(p.port), Math.floor((L.w / 2 - 14) / 5)), p.side === "L" ? 11 : L.w - 11, p.y + 3.5, {
         size: 10,
         anchor: p.side === "L" ? "start" : "end",
       });
@@ -168,7 +173,12 @@ function renderDiagram(svg, project, opts) {
     if (L.info.length) {
       const y0 = HEADER_H + L.portsH;
       g.appendChild(svgEl("line", { x1: 8, y1: y0 + 2, x2: L.w - 8, y2: y0 + 2, stroke: "#ced4da", "stroke-width": 0.8, "stroke-dasharray": "3 3" }));
-      L.info.forEach((s, i) => svgText(g, clipText(s, 40), 10, y0 + 16 + i * INFO_LINE, { size: 10, fill: "#333" }));
+      L.info.forEach((s, i) => svgText(g, clipText(s, Math.floor((L.w - 20) / 5.6)), 10, y0 + 16 + i * INFO_LINE, { size: 10, fill: "#333" }));
+    }
+    // 選択中のカードだけ、右下にサイズ変更のつまみを出す(印刷・PNGでは選択解除されるので出ない)
+    if (sel) {
+      g.appendChild(svgEl("polygon", { points: (L.w - 14) + "," + L.h + " " + L.w + "," + L.h + " " + L.w + "," + (L.h - 14), fill: "#1c7ed6", "pointer-events": "none" }));
+      g.appendChild(svgEl("rect", { x: L.w - 18, y: L.h - 18, width: 22, height: 22, fill: "transparent", "data-resize": c.id, style: "cursor:nwse-resize" }));
     }
     gCards.appendChild(g);
   });
