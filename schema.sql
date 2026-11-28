@@ -1,0 +1,73 @@
+-- VA-works 用テーブル定義
+-- Supabase の SQL Editor に貼り付けて、1回だけ実行してください。
+
+-- ① 機材マスタ(だれでも閲覧可能。登録はログインユーザー、編集・削除は登録者のみ)
+create table if not exists public.equipment (
+  id            uuid primary key default gen_random_uuid(),
+  category      text not null,
+  name          text not null,
+  maker         text,
+  rated_voltage numeric,
+  rated_current numeric,
+  power_w       numeric,
+  ports         jsonb not null default '[]'::jsonb,
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at    timestamptz not null default now()
+);
+
+alter table public.equipment enable row level security;
+
+drop policy if exists "equipment_select_all" on public.equipment;
+create policy "equipment_select_all" on public.equipment
+  for select using (true);
+
+drop policy if exists "equipment_insert_auth" on public.equipment;
+create policy "equipment_insert_auth" on public.equipment
+  for insert to authenticated with check (created_by = auth.uid());
+
+drop policy if exists "equipment_update_owner" on public.equipment;
+create policy "equipment_update_owner" on public.equipment
+  for update to authenticated using (created_by = auth.uid()) with check (created_by = auth.uid());
+
+drop policy if exists "equipment_delete_owner" on public.equipment;
+create policy "equipment_delete_owner" on public.equipment
+  for delete to authenticated using (created_by = auth.uid());
+
+-- ② プロジェクト(ユーザーごとに個別保存)
+create table if not exists public.projects (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  event_name  text not null default '',
+  author      text not null default '',
+  version     integer not null default 1,
+  data        jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.projects enable row level security;
+
+drop policy if exists "projects_owner_all" on public.projects;
+create policy "projects_owner_all" on public.projects
+  for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ③ バージョン履歴(保存のたびに1行追加)
+create table if not exists public.project_versions (
+  id          uuid primary key default gen_random_uuid(),
+  project_id  uuid not null references public.projects(id) on delete cascade,
+  version     integer not null,
+  event_name  text not null default '',
+  author      text not null default '',
+  data        jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now(),
+  unique (project_id, version)
+);
+
+alter table public.project_versions enable row level security;
+
+drop policy if exists "versions_owner_all" on public.project_versions;
+create policy "versions_owner_all" on public.project_versions
+  for all to authenticated
+  using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()))
+  with check (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));

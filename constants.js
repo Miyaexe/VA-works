@@ -1,0 +1,113 @@
+// 定数と共通ヘルパー
+
+const CATEGORIES = [
+  "LED Screen", "LED Processor", "Projector", "Projector Lens", "Display", "Display Stand",
+  "Media Server", "Recorder / Player", "Camera", "Camera Lens", "Tripod", "View Finder",
+  "CCU", "Remote Controller", "Multi view", "Multi Screen Processor", "Switcher",
+  "Matrix Switcher", "Distributor", "Converter", "Visual Accessories",
+  "Console", "Speaker", "Power Amplifier", "Stage Box", "L2 Switch", "Microphone", "Audio Accessories",
+];
+
+// Console 以降は音声系として色分けする
+const AUDIO_START_INDEX = CATEGORIES.indexOf("Console");
+function isAudioCategory(c) {
+  const i = CATEGORIES.indexOf(c);
+  return i >= AUDIO_START_INDEX;
+}
+
+// コネクターの種類と選択肢
+const CONNECTORS = {
+  BNC: ["HD", "3G", "12G"],
+  HDMI: ["1.3~1.4", "2.0", "2.1"],
+  XLR: [],
+  NL4: [],
+  LAN: ["RJ-45", "etherCON"],
+};
+const IO_OPTIONS = ["INPUT", "OUTPUT", "IN/OUT"];
+
+const CONNECTOR_COLORS = {
+  BNC: "#e03131",
+  HDMI: "#1971c2",
+  XLR: "#2f9e44",
+  NL4: "#9c36b5",
+  LAN: "#f08c00",
+};
+
+const RESOLUTIONS = ["1280x720", "1920x1080", "1920x1200", "2560x1440", "3840x2160", "4096x2160", "7680x4320"];
+const FPS_LIST = ["23.98", "24", "25", "29.97", "30", "50", "59.94", "60"];
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+
+function ioShort(io) {
+  return io === "INPUT" ? "IN" : io === "OUTPUT" ? "OUT" : "I/O";
+}
+
+// 登録されたポート定義(数量つき)を、個別のポートに展開する
+function expandPorts(ports) {
+  const out = [];
+  const counters = {};
+  (ports || []).forEach((p, pi) => {
+    const qty = Math.max(1, parseInt(p.qty, 10) || 1);
+    for (let n = 1; n <= qty; n++) {
+      const key = p.io + "-" + p.type;
+      counters[key] = (counters[key] || 0) + 1;
+      out.push({
+        id: pi + "-" + n,
+        io: p.io,
+        type: p.type,
+        variant: p.variant || "",
+        label: ioShort(p.io) + " " + p.type + " " + counters[key],
+      });
+    }
+  });
+  return out;
+}
+
+function portText(p) {
+  return p.label + (p.variant ? " " + p.variant : "");
+}
+
+// from → to に接続できるか(コネクター種類が同じで、出力側→入力側)
+function canConnect(from, to) {
+  if (from.type !== to.type) return false;
+  const fromOk = from.io === "OUTPUT" || from.io === "IN/OUT";
+  const toOk = to.io === "INPUT" || to.io === "IN/OUT";
+  return fromOk && toOk;
+}
+
+// 2つのポートの向きを決める。接続できなければ null
+function orientPorts(a, b) {
+  if (canConnect(a, b)) return [a, b];
+  if (canConnect(b, a)) return [b, a];
+  return null;
+}
+
+function calcPower(voltage, current) {
+  const n = Number(voltage) * Number(current);
+  return n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
+// 全角を2、半角を1として数える
+function textUnits(s) {
+  let u = 0;
+  for (const ch of String(s == null ? "" : s)) u += ch.charCodeAt(0) > 255 ? 2 : 1;
+  return u;
+}
+
+function clipText(s, maxUnits) {
+  let u = 0;
+  let out = "";
+  for (const ch of String(s == null ? "" : s)) {
+    const w = ch.charCodeAt(0) > 255 ? 2 : 1;
+    if (u + w > maxUnits) return out + "…";
+    u += w;
+    out += ch;
+  }
+  return out;
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}

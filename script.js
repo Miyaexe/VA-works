@@ -1,0 +1,900 @@
+// VA-works アプリ本体
+
+const configured =
+  CONFIG.SUPABASE_URL && !CONFIG.SUPABASE_URL.includes("YOUR_") &&
+  CONFIG.SUPABASE_ANON_KEY && !CONFIG.SUPABASE_ANON_KEY.includes("YOUR_");
+const sb = configured ? supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : null;
+
+const $ = (s) => document.querySelector(s);
+const svg = $("#artboard");
+
+// ---------- 状態 ----------
+let user = null;
+let equipmentList = [];
+let project = newProject();
+let selectedCardId = null;
+let zoom = 0.7;
+let dirty = false;
+let saving = false;
+
+function newProject() {
+  return { id: null, eventName: "", author: "", version: 0, cards: [], connections: [] };
+}
+
+// ---------- 小さな道具 ----------
+function h(tag, props, ...children) {
+  const e = document.createElement(tag);
+  let pendingValue;
+  Object.entries(props || {}).forEach(([k, v]) => {
+    if (k === "class") e.className = v;
+    else if (k === "value") pendingValue = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  });
+  children.flat().forEach((c) => {
+    if (c == null || c === false) return;
+    e.append(c.nodeType ? c : document.createTextNode(c));
+  });
+  if (pendingValue !== undefined) e.value = pendingValue;
+  return e;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3800);
+}
+
+function fmtDate(s) {
+  return new Date(s).toLocaleString("ja-JP");
+}
+
+function markDirty() {
+  dirty = true;
+  $("#dirty").hidden = false;
+}
+
+const getCard = (id) => project.cards.find((c) => c.id === id);
+const portOf = (card, portId) => expandPorts(card.equipment.ports).find((p) => p.id === portId);
+const isPortUsed = (cardId, portId) =>
+  project.connections.some(
+    (cn) => (cn.from.card === cardId && cn.from.port === portId) || (cn.to.card === cardId && cn.to.port === portId)
+  );
+
+// ---------- 描画 ----------
+function draw() {
+  renderDiagram(svg, project, { selectedId: selectedCardId, zoom: zoom });
+  const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
+  $("#total-power").textContent = "合計消費電力: " + Math.round(total * 100) / 100 + " W";
+  $("#version-badge").textContent = project.version ? "Ver. " + project.version : "Ver. —(未保存)";
+  $("#dirty").hidden = !dirty;
+}
+
+function render() {
+  draw();
+  renderInspector();
+}
+
+function fitZoom() {
+  const wrap = $("#canvas-scroll");
+  zoom = clamp((wrap.clientWidth - 40) / ART_W, 0.3, 1.5);
+  draw();
+}
+
+// ---------- 機材ライブラリ ----------
+async function loadEquipment() {
+  if (!sb) return;
+  const { data, error } = await sb.from("equipment").select("*");
+  if (error) {
+    toast("機材の読み込みに失敗しました: " + error.message);
+    return;
+  }
+  equipmentList = (data || []).sort(
+    (a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name, "ja")
+  );
+  const acc = $("#acc-list");
+  acc.innerHTML = "";
+  equipmentList
+    .filter((e) => /Accessories/.test(e.category))
+    .forEach((e) => acc.append(h("option", { value: e.name })));
+  renderLibrary();
+}
+
+function renderLibrary() {
+  const q = $("#eq-search").value.trim().toLowerCase();
+  const cat = $("#eq-category").value;
+  const ul = $("#eq-list");
+  ul.innerHTML = "";
+  const items = equipmentList.filter(
+    (e) => (!cat || e.category === cat) && (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
+  );
+  if (!items.length) {
+    ul.append(h("li", { class: "empty" }, equipmentList.length ? "該当する機材がありません" : "機材がまだ登録されていません"));
+    return;
+  }
+  items.forEach((eq) => {
+    const own = user && eq.created_by === user.id;
+    ul.append(
+      h(
+        "li",
+        { class: "eq-item" },
+        h("div", { class: "name" }, eq.name),
+        h("div", { class: "sub" }, [eq.maker, eq.category, eq.power_w ? eq.power_w + " W" : null].filter(Boolean).join(" ・ ")),
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "primary mini", onClick: () => addCard(eq) }, "＋ シートに追加"),
+          own ? h("button", { class: "mini", onClick: () => openEquipmentDialog(eq) }, "編集") : null,
+          own ? h("button", { class: "mini danger", onClick: () => deleteEquipment(eq) }, "削除") : null
+        )
+      )
+    );
+  });
+}
+
+async function deleteEquipment(eq) {
+  if (!confirm("「" + eq.name + "」をライブラリから削除しますか?(シート上のカードは残ります)")) return;
+  const { error } = await sb.from("equipment").delete().eq("id", eq.id);
+  if (error) return toast("削除に失敗しました: " + error.message);
+  await loadEquipment();
+}
+
+// ---------- シート操作 ----------
+function addCard(eq) {
+  const n = project.cards.length;
+  const card = {
+    id: uid(),
+    equipment: {
+      id: eq.id,
+      category: eq.category,
+      name: eq.name,
+      maker: eq.maker || "",
+      power_w: eq.power_w == null ? null : Number(eq.power_w),
+      ports: JSON.parse(JSON.stringify(eq.ports || [])),
+    },
+    x: 30 + (n % 5) * (CARD_W + 30),
+    y: 30 + Math.floor(n / 5) * 280,
+    resolution: "",
+    fps: "",
+    accessories: [],
+  };
+  project.cards.push(card);
+  selectedCardId = card.id;
+  markDirty();
+  render();
+}
+
+function removeCard(id) {
+  project.cards = project.cards.filter((c) => c.id !== id);
+  project.connections = project.connections.filter((cn) => cn.from.card !== id && cn.to.card !== id);
+  selectedCardId = null;
+  markDirty();
+  render();
+}
+
+function addConnection(cardA, portIdA, cardB, portIdB) {
+  const pa = portOf(cardA, portIdA);
+  const pb = portOf(cardB, portIdB);
+  if (!pa || !pb) return false;
+  if (isPortUsed(cardA.id, portIdA) || isPortUsed(cardB.id, portIdB)) {
+    toast("すでに接続済みのポートです");
+    return false;
+  }
+  const o = orientPorts(pa, pb);
+  if (!o) {
+    toast("接続できません(コネクターの種類、または入力/出力の組み合わせが合いません)");
+    return false;
+  }
+  const a = { card: cardA.id, port: pa.id };
+  const b = { card: cardB.id, port: pb.id };
+  const [from, to] = o[0] === pa ? [a, b] : [b, a];
+  project.connections.push({ id: uid(), from: from, to: to });
+  markDirty();
+  render();
+  return true;
+}
+
+function removeConnection(id) {
+  project.connections = project.connections.filter((cn) => cn.id !== id);
+  markDirty();
+  render();
+}
+
+// ---------- 右パネル(インスペクター) ----------
+function renderInspector() {
+  const box = $("#inspector");
+  box.innerHTML = "";
+  const card = getCard(selectedCardId);
+
+  if (!card) {
+    const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
+    box.append(h("h2", {}, "シート上の機材 (" + project.cards.length + "台)"));
+    if (!project.cards.length) {
+      box.append(
+        h("p", { class: "muted" }, "左のライブラリで「＋ シートに追加」を押すと、ここに機材が並びます。カードをクリックすると、解像度・アクセサリー・接続先を登録できます。")
+      );
+    } else {
+      const ul = h("ul", { class: "sheet-list" });
+      project.cards.forEach((c) =>
+        ul.append(
+          h(
+            "li",
+            {},
+            h("span", {}, c.equipment.name),
+            h("button", { class: "mini", onClick: () => { selectedCardId = c.id; render(); } }, "選択")
+          )
+        )
+      );
+      box.append(ul, h("p", {}, "合計消費電力: " + Math.round(total * 100) / 100 + " W"));
+    }
+    return;
+  }
+
+  box.append(
+    h("h2", {}, card.equipment.name),
+    h("p", { class: "muted" }, [card.equipment.maker, card.equipment.category, card.equipment.power_w ? card.equipment.power_w + " W" : null].filter(Boolean).join(" ・ ")),
+    h(
+      "div",
+      { class: "add-row" },
+      h("button", { onClick: () => { selectedCardId = null; render(); } }, "選択解除"),
+      h("button", { class: "danger", onClick: () => { if (confirm("このカードをシートから外しますか?(接続も削除されます)")) removeCard(card.id); } }, "シートから外す")
+    )
+  );
+
+  // 解像度
+  box.append(
+    h("h3", {}, "解像度"),
+    h(
+      "div",
+      { class: "insp-sec" },
+      h(
+        "div",
+        { class: "row2" },
+        h("label", {}, "解像度", h("input", { list: "res-list", placeholder: "1920x1080", value: card.resolution, onInput: (e) => { card.resolution = e.target.value.trim(); markDirty(); draw(); } })),
+        h("label", {}, "フレームレート", h("input", { list: "fps-list", placeholder: "59.94", value: card.fps, onInput: (e) => { card.fps = e.target.value.trim(); markDirty(); draw(); } }))
+      )
+    )
+  );
+
+  box.append(accessorySection(card), connectionSection(card));
+}
+
+function accessorySection(card) {
+  const sec = h("section", { class: "insp-sec" }, h("h3", {}, "アクセサリー"));
+  const ul = h("ul", { class: "acc-list" });
+  (card.accessories || []).forEach((a, i) =>
+    ul.append(
+      h(
+        "li",
+        {},
+        h("span", {}, a),
+        h("button", { class: "mini danger", onClick: () => { card.accessories.splice(i, 1); markDirty(); render(); } }, "✕")
+      )
+    )
+  );
+  if (!ul.children.length) ul.append(h("li", { class: "muted" }, "アクセサリーはありません"));
+  const input = h("input", { list: "acc-list", placeholder: "例: Flight case / 吊りフレーム" });
+  const add = () => {
+    const v = input.value.trim();
+    if (!v) return;
+    card.accessories = card.accessories || [];
+    card.accessories.push(v);
+    markDirty();
+    render();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  sec.append(ul, h("div", { class: "add-row" }, input, h("button", { onClick: add }, "追加")));
+  return sec;
+}
+
+function connectionSection(card) {
+  const sec = h("section", { class: "insp-sec" }, h("h3", {}, "接続先の登録"));
+  const ul = h("ul", { class: "conn-list" });
+  project.connections.forEach((cn) => {
+    const isFrom = cn.from.card === card.id;
+    if (!isFrom && cn.to.card !== card.id) return;
+    const me = isFrom ? cn.from : cn.to;
+    const other = isFrom ? cn.to : cn.from;
+    const oc = getCard(other.card);
+    if (!oc) return;
+    const mp = portOf(card, me.port);
+    const op = portOf(oc, other.port);
+    ul.append(
+      h(
+        "li",
+        {},
+        h("span", {}, (mp ? portText(mp) : "?") + (isFrom ? " → " : " ← ") + oc.equipment.name + " / " + (op ? portText(op) : "?")),
+        h("button", { class: "mini danger", onClick: () => removeConnection(cn.id) }, "✕")
+      )
+    );
+  });
+  if (!ul.children.length) ul.append(h("li", { class: "muted" }, "接続はまだありません"));
+  sec.append(ul);
+
+  const freePorts = expandPorts(card.equipment.ports).filter((p) => !isPortUsed(card.id, p.id));
+  const others = project.cards.filter((c) => c.id !== card.id);
+  if (!others.length) {
+    sec.append(h("p", { class: "muted" }, "接続するには、シートにもう1台機材を追加してください。"));
+    return sec;
+  }
+  if (!freePorts.length) {
+    sec.append(h("p", { class: "muted" }, "空いているポートがありません。"));
+    return sec;
+  }
+
+  const selMy = h("select", {}, freePorts.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
+  const selCard = h("select", {}, others.map((c) => h("option", { value: c.id }, c.equipment.name)));
+  const selTarget = h("select", {});
+  const refresh = () => {
+    selTarget.innerHTML = "";
+    const my = freePorts.find((p) => p.id === selMy.value);
+    const oc = getCard(selCard.value);
+    const cand = my && oc ? expandPorts(oc.equipment.ports).filter((p) => !isPortUsed(oc.id, p.id) && orientPorts(my, p)) : [];
+    if (!cand.length) selTarget.append(h("option", { value: "" }, "(接続できるポートがありません)"));
+    cand.forEach((p) => selTarget.append(h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
+  };
+  selMy.addEventListener("change", refresh);
+  selCard.addEventListener("change", refresh);
+  refresh();
+
+  const addBtn = h(
+    "button",
+    {
+      class: "primary",
+      onClick: () => {
+        if (!selTarget.value) return toast("接続できるポートがありません");
+        addConnection(card, selMy.value, getCard(selCard.value), selTarget.value);
+      },
+    },
+    "接続を追加"
+  );
+  sec.append(
+    h(
+      "div",
+      { class: "conn-form" },
+      h("label", {}, "この機材のポート", selMy),
+      h("label", {}, "接続先の機材", selCard),
+      h("label", {}, "接続先のポート", selTarget),
+      addBtn
+    )
+  );
+  return sec;
+}
+
+// ---------- キャンバス操作(ドラッグ / 接続) ----------
+let drag = null;
+
+function svgPoint(e) {
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX;
+  pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+svg.addEventListener("pointerdown", (e) => {
+  if (e.button !== undefined && e.button !== 0) return;
+
+  const connEl = e.target.closest("[data-conn]");
+  if (connEl) {
+    if (confirm("この接続を削除しますか?")) removeConnection(connEl.getAttribute("data-conn"));
+    return;
+  }
+
+  const portEl = e.target.closest(".port-hit");
+  if (portEl) {
+    const cardId = portEl.getAttribute("data-card");
+    const portId = portEl.getAttribute("data-port");
+    if (isPortUsed(cardId, portId)) {
+      toast("このポートは接続済みです。変更するには右パネルの「接続先の登録」から削除してください");
+      return;
+    }
+    const c = getCard(cardId);
+    const start = portPoint(c, portId);
+    const path = svgEl("path", {
+      d: "M" + start.x + "," + start.y,
+      fill: "none",
+      stroke: CONNECTOR_COLORS[start.port.type] || "#555",
+      "stroke-width": 2.5,
+      "stroke-dasharray": "6 4",
+      "pointer-events": "none",
+    });
+    svg.appendChild(path);
+    drag = { type: "conn", cardId: cardId, portId: portId, path: path, start: start };
+    e.preventDefault();
+    return;
+  }
+
+  const cardEl = e.target.closest("[data-card-id]");
+  if (cardEl) {
+    const id = cardEl.getAttribute("data-card-id");
+    const c = getCard(id);
+    const p = svgPoint(e);
+    drag = { type: "card", id: id, dx: p.x - c.x, dy: p.y - c.y, moved: false };
+    if (selectedCardId !== id) {
+      selectedCardId = id;
+      render();
+    }
+    e.preventDefault();
+    return;
+  }
+
+  if (selectedCardId) {
+    selectedCardId = null;
+    render();
+  }
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const p = svgPoint(e);
+  if (drag.type === "card") {
+    const c = getCard(drag.id);
+    if (!c) return;
+    const L = layoutCard(c);
+    c.x = clamp(p.x - drag.dx, 12, ART_W - CARD_W - 12);
+    c.y = clamp(p.y - drag.dy, 12, ART_H - FOOTER_H - L.h - 8);
+    drag.moved = true;
+    draw();
+  } else {
+    const end = { x: p.x, y: p.y, side: drag.start.side === "R" ? "L" : "R" };
+    drag.path.setAttribute("d", connGeom(drag.start, end).d);
+  }
+});
+
+window.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.type === "card") {
+    if (d.moved) {
+      markDirty();
+      draw();
+    }
+  } else {
+    d.path.remove();
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const t = el && el.closest ? el.closest(".port-hit") : null;
+    if (t) {
+      const tc = getCard(t.getAttribute("data-card"));
+      const from = getCard(d.cardId);
+      if (tc && from && tc.id !== from.id) addConnection(from, d.portId, tc, t.getAttribute("data-port"));
+    }
+  }
+});
+
+// ---------- 機材の登録・編集ダイアログ ----------
+let editingEq = null;
+let formPorts = [];
+
+function requireLogin() {
+  if (!sb) {
+    toast("config.js に Supabase の設定を入れてください");
+    return false;
+  }
+  if (!user) {
+    openAuth();
+    toast("この操作にはログインが必要です");
+    return false;
+  }
+  return true;
+}
+
+function openEquipmentDialog(eq) {
+  if (!requireLogin()) return;
+  editingEq = eq || null;
+  $("#eq-dialog-title").textContent = eq ? "機材を編集" : "機材を登録";
+  $("#f-category").value = eq ? eq.category : CATEGORIES[0];
+  $("#f-name").value = eq ? eq.name : "";
+  $("#f-maker").value = eq && eq.maker ? eq.maker : "";
+  $("#f-voltage").value = eq && eq.rated_voltage != null ? eq.rated_voltage : "";
+  $("#f-current").value = eq && eq.rated_current != null ? eq.rated_current : "";
+  $("#f-power").value = eq && eq.power_w != null ? eq.power_w : "";
+  formPorts = eq ? JSON.parse(JSON.stringify(eq.ports || [])) : [{ io: "INPUT", type: "HDMI", variant: "2.0", qty: 1 }];
+  $("#eq-msg").textContent = "";
+  renderPortRows();
+  $("#eq-dialog").showModal();
+}
+
+function renderPortRows() {
+  const box = $("#f-ports");
+  box.innerHTML = "";
+  formPorts.forEach((p, i) => {
+    const variants = CONNECTORS[p.type] || [];
+    const ioSel = h("select", { value: p.io, onChange: (e) => { p.io = e.target.value; } }, IO_OPTIONS.map((o) => h("option", { value: o }, o)));
+    const typeSel = h(
+      "select",
+      { value: p.type, onChange: (e) => { p.type = e.target.value; p.variant = (CONNECTORS[p.type] || [])[0] || ""; renderPortRows(); } },
+      Object.keys(CONNECTORS).map((t) => h("option", { value: t }, t))
+    );
+    const varSel = h(
+      "select",
+      { value: p.variant, disabled: !variants.length, onChange: (e) => { p.variant = e.target.value; } },
+      variants.length ? variants.map((v) => h("option", { value: v }, v)) : [h("option", { value: "" }, "—")]
+    );
+    const qty = h("input", { type: "number", min: 1, max: 99, value: p.qty || 1, onInput: (e) => { p.qty = parseInt(e.target.value, 10) || 1; } });
+    const del = h("button", { type: "button", class: "mini danger", onClick: () => { formPorts.splice(i, 1); renderPortRows(); } }, "✕");
+    box.append(h("div", { class: "port-row" }, ioSel, typeSel, varSel, h("span", {}, "×"), qty, del));
+  });
+  if (!formPorts.length) box.append(h("p", { class: "muted" }, "コネクターが未登録です"));
+}
+
+function numOrNull(v) {
+  const n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
+function updatePowerFromVA() {
+  const p = calcPower($("#f-voltage").value, $("#f-current").value);
+  if (p !== null) $("#f-power").value = p;
+}
+
+$("#f-voltage").addEventListener("input", updatePowerFromVA);
+$("#f-current").addEventListener("input", updatePowerFromVA);
+$("#btn-add-port").addEventListener("click", () => {
+  formPorts.push({ io: "INPUT", type: "HDMI", variant: "2.0", qty: 1 });
+  renderPortRows();
+});
+$("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
+
+$("#eq-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    category: $("#f-category").value,
+    name: $("#f-name").value.trim(),
+    maker: $("#f-maker").value.trim(),
+    rated_voltage: numOrNull($("#f-voltage").value),
+    rated_current: numOrNull($("#f-current").value),
+    power_w: numOrNull($("#f-power").value),
+    ports: formPorts.map((p) => ({
+      io: p.io,
+      type: p.type,
+      variant: (CONNECTORS[p.type] || []).length ? p.variant : "",
+      qty: Math.max(1, parseInt(p.qty, 10) || 1),
+    })),
+  };
+  if (!payload.name) {
+    $("#eq-msg").textContent = "製品名を入力してください";
+    return;
+  }
+  const q = editingEq ? sb.from("equipment").update(payload).eq("id", editingEq.id) : sb.from("equipment").insert(payload);
+  const { error } = await q;
+  if (error) {
+    $("#eq-msg").textContent = "保存に失敗しました: " + error.message;
+    return;
+  }
+  $("#eq-dialog").close();
+  toast(editingEq ? "機材を更新しました" : "機材を登録しました");
+  await loadEquipment();
+});
+
+// ---------- ログイン / 登録 ----------
+let authMode = "login";
+
+function toEmail(name) {
+  return name.toLowerCase() + "@" + CONFIG.USERNAME_EMAIL_DOMAIN;
+}
+
+function displayName() {
+  if (!user) return "";
+  return (user.user_metadata && user.user_metadata.username) || (user.email || "").split("@")[0];
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  $("#tab-login").classList.toggle("active", mode === "login");
+  $("#tab-register").classList.toggle("active", mode === "register");
+  $("#auth-submit").textContent = mode === "login" ? "ログイン" : "登録してログイン";
+  $("#auth-password").autocomplete = mode === "login" ? "current-password" : "new-password";
+  $("#auth-msg").textContent = "";
+}
+
+function openAuth() {
+  if (!sb) return toast("config.js に Supabase の設定を入れてください");
+  setAuthMode("login");
+  $("#auth-dialog").showModal();
+}
+
+$("#tab-login").addEventListener("click", () => setAuthMode("login"));
+$("#tab-register").addEventListener("click", () => setAuthMode("register"));
+$("#auth-cancel").addEventListener("click", () => $("#auth-dialog").close());
+
+$("#auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = (t) => { $("#auth-msg").textContent = t; };
+  const name = $("#auth-username").value.trim();
+  const pw = $("#auth-password").value;
+  msg("");
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return msg("ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字小文字は区別されません)");
+  if (pw.length < 6) return msg("パスワードは6文字以上にしてください");
+
+  if (authMode === "register") {
+    const { data, error } = await sb.auth.signUp({ email: toEmail(name), password: pw, options: { data: { username: name } } });
+    if (error) return msg(/registered|already|exists/i.test(error.message) ? "このユーザー名はすでに使われています" : error.message);
+    if (!data.session) return msg("登録は完了しましたが、Supabaseの「Confirm email」がオンのためログインできません。READMEの手順2を確認してください");
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email: toEmail(name), password: pw });
+    if (error) return msg("ユーザー名またはパスワードが違います");
+  }
+  $("#auth-dialog").close();
+  $("#auth-password").value = "";
+  if (!project.author) {
+    project.author = name;
+    $("#author").value = name;
+    draw();
+  }
+  toast("ログインしました");
+});
+
+function updateUserUI() {
+  const area = $("#user-area");
+  area.innerHTML = "";
+  if (user) {
+    area.append(
+      h("span", { class: "user-name" }, "👤 " + displayName()),
+      h("button", { onClick: signOut }, "ログアウト")
+    );
+  } else {
+    area.append(h("button", { onClick: openAuth }, "ログイン / 新規登録"));
+  }
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+  project.id = null;
+  project.version = 0;
+  draw();
+  toast("ログアウトしました");
+}
+
+// ---------- プロジェクトの保存・読み込み ----------
+async function saveProject() {
+  if (!requireLogin() || saving) return;
+  saving = true;
+  $("#btn-save").disabled = true;
+  try {
+    const payload = { cards: project.cards, connections: project.connections };
+    const base = { event_name: project.eventName || "", author: project.author || "" };
+    let nextVersion;
+
+    if (!project.id) {
+      const { data, error } = await sb.from("projects").insert({ ...base, version: 1, data: payload }).select("id").single();
+      if (error) return toast("保存に失敗しました: " + error.message);
+      project.id = data.id;
+      nextVersion = 1;
+    } else {
+      nextVersion = project.version + 1;
+      const { data, error } = await sb
+        .from("projects")
+        .update({ ...base, version: nextVersion, data: payload, updated_at: new Date().toISOString() })
+        .eq("id", project.id)
+        .select("id");
+      if (error) return toast("保存に失敗しました: " + error.message);
+      if (!data || !data.length) return toast("このプロジェクトを更新できません。「新規」から作り直してください");
+    }
+
+    const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, data: payload });
+    if (e2) toast("履歴の保存に失敗しました: " + e2.message);
+    else toast("Ver." + nextVersion + " を保存しました");
+    project.version = nextVersion;
+    dirty = false;
+    draw();
+  } finally {
+    saving = false;
+    $("#btn-save").disabled = false;
+  }
+}
+
+function applyProjectData(row, version) {
+  const d = row.data || {};
+  project = {
+    id: row.project_id || row.id,
+    eventName: row.event_name || "",
+    author: row.author || "",
+    version: version,
+    cards: d.cards || [],
+    connections: d.connections || [],
+  };
+  selectedCardId = null;
+  dirty = false;
+  $("#event-name").value = project.eventName;
+  $("#author").value = project.author;
+  render();
+}
+
+async function openProjects() {
+  if (!requireLogin()) return;
+  const dlg = $("#projects-dialog");
+  dlg.showModal();
+  const box = $("#projects-list");
+  box.textContent = "読み込み中...";
+  const { data, error } = await sb.from("projects").select("id,event_name,author,version,updated_at").order("updated_at", { ascending: false });
+  if (error) {
+    box.textContent = "読み込みに失敗しました: " + error.message;
+    return;
+  }
+  box.innerHTML = "";
+  if (!data.length) {
+    box.append(h("p", { class: "muted" }, "保存されたプロジェクトはありません"));
+    return;
+  }
+  data.forEach((p) => {
+    const hist = h("div", { class: "hist", hidden: true });
+    box.append(
+      h(
+        "div",
+        { class: "proj" },
+        h(
+          "div",
+          { class: "proj-row" },
+          h("div", { class: "proj-info" }, h("strong", {}, p.event_name || "(無題)"), h("span", {}, "  Ver." + p.version + " ・ " + fmtDate(p.updated_at))),
+          h(
+            "div",
+            { class: "proj-actions" },
+            h("button", { class: "mini primary", onClick: () => openProject(p.id) }, "開く"),
+            h("button", { class: "mini", onClick: () => toggleHistory(p, hist) }, "履歴"),
+            h("button", { class: "mini danger", onClick: () => deleteProject(p) }, "削除")
+          )
+        ),
+        hist
+      )
+    );
+  });
+}
+
+async function openProject(id) {
+  if (dirty && !confirm("未保存の変更があります。破棄して開きますか?")) return;
+  const { data, error } = await sb.from("projects").select("*").eq("id", id).single();
+  if (error) return toast("読み込みに失敗しました: " + error.message);
+  applyProjectData(data, data.version);
+  $("#projects-dialog").close();
+  toast("「" + (data.event_name || "無題") + "」を開きました");
+}
+
+async function toggleHistory(p, hist) {
+  if (!hist.hidden) {
+    hist.hidden = true;
+    return;
+  }
+  hist.hidden = false;
+  hist.textContent = "読み込み中...";
+  const { data, error } = await sb.from("project_versions").select("id,version,created_at").eq("project_id", p.id).order("version", { ascending: false });
+  if (error) {
+    hist.textContent = error.message;
+    return;
+  }
+  hist.innerHTML = "";
+  data.forEach((v) =>
+    hist.append(
+      h(
+        "div",
+        { class: "hist-row" },
+        h("span", {}, "Ver." + v.version + " ・ " + fmtDate(v.created_at)),
+        h("button", { class: "mini", onClick: () => loadVersion(p, v) }, "この版を読み込む")
+      )
+    )
+  );
+}
+
+async function loadVersion(p, v) {
+  if (dirty && !confirm("未保存の変更があります。破棄して読み込みますか?")) return;
+  const { data, error } = await sb.from("project_versions").select("*").eq("id", v.id).single();
+  if (error) return toast("読み込みに失敗しました: " + error.message);
+  applyProjectData(data, p.version);
+  dirty = true;
+  draw();
+  $("#projects-dialog").close();
+  toast("Ver." + v.version + " を読み込みました。保存すると Ver." + (p.version + 1) + " になります");
+}
+
+async function deleteProject(p) {
+  if (!confirm("「" + (p.event_name || "無題") + "」を履歴ごと削除しますか?(元に戻せません)")) return;
+  const { error } = await sb.from("projects").delete().eq("id", p.id);
+  if (error) return toast("削除に失敗しました: " + error.message);
+  if (project.id === p.id) {
+    project.id = null;
+    project.version = 0;
+    dirty = true;
+    draw();
+  }
+  openProjects();
+}
+
+// ---------- 出力 ----------
+function exportPng() {
+  selectedCardId = null;
+  render();
+  const clone = svg.cloneNode(true);
+  clone.setAttribute("xmlns", SVGNS);
+  clone.setAttribute("width", ART_W * 2);
+  clone.setAttribute("height", ART_H * 2);
+  const xml = new XMLSerializer().serializeToString(clone);
+  const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = ART_W * 2;
+    canvas.height = ART_H * 2;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    canvas.toBlob((blob) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (project.eventName || "va-works") + "_Ver" + (project.version || 0) + ".png";
+      a.click();
+    }, "image/png");
+  };
+  img.onerror = () => toast("PNGの書き出しに失敗しました");
+  img.src = url;
+}
+
+// ---------- イベント登録 ----------
+$("#event-name").addEventListener("input", (e) => { project.eventName = e.target.value; markDirty(); draw(); });
+$("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
+$("#eq-search").addEventListener("input", renderLibrary);
+$("#eq-category").addEventListener("change", renderLibrary);
+$("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
+$("#btn-save").addEventListener("click", saveProject);
+$("#btn-projects").addEventListener("click", openProjects);
+$("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
+$("#btn-png").addEventListener("click", exportPng);
+$("#btn-print").addEventListener("click", () => {
+  selectedCardId = null;
+  render();
+  window.print();
+});
+$("#btn-new").addEventListener("click", () => {
+  if (dirty && !confirm("未保存の変更があります。破棄して新規作成しますか?")) return;
+  project = newProject();
+  if (user) project.author = displayName();
+  selectedCardId = null;
+  dirty = false;
+  $("#event-name").value = "";
+  $("#author").value = project.author;
+  render();
+});
+$("#zoom-in").addEventListener("click", () => { zoom = clamp(zoom + 0.1, 0.3, 2); draw(); });
+$("#zoom-out").addEventListener("click", () => { zoom = clamp(zoom - 0.1, 0.3, 2); draw(); });
+$("#zoom-fit").addEventListener("click", fitZoom);
+window.addEventListener("beforeunload", (e) => {
+  if (dirty) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+// ---------- 起動 ----------
+async function init() {
+  CATEGORIES.forEach((c) => {
+    $("#eq-category").append(h("option", { value: c }, c));
+    $("#f-category").append(h("option", { value: c }, c));
+  });
+  RESOLUTIONS.forEach((r) => $("#res-list").append(h("option", { value: r })));
+  FPS_LIST.forEach((f) => $("#fps-list").append(h("option", { value: f })));
+
+  if (!sb) {
+    $("#config-banner").hidden = false;
+  } else {
+    const { data } = await sb.auth.getSession();
+    user = data.session ? data.session.user : null;
+    sb.auth.onAuthStateChange((_event, session) => {
+      user = session ? session.user : null;
+      updateUserUI();
+      renderLibrary();
+    });
+    await loadEquipment();
+  }
+  if (user) {
+    project.author = displayName();
+    $("#author").value = project.author;
+  }
+  updateUserUI();
+  renderLibrary();
+  fitZoom();
+  renderInspector();
+}
+
+init();
