@@ -23,7 +23,7 @@ HTML / CSS / JavaScript だけの静的サイトで、データは Supabase に�
 
 ### 2. メール確認をオフにする(重要)
 
-このアプリはユーザー名とパスワードだけで登録できるようにするため、内部で「ユーザー名@example.com」というメールを作っています(実際にメールは送りません)。
+このアプリはユーザー名とパスワードだけで登録できるようにするため、内部で「ユーザー名@gmail.com」というメールを作っています(実際にメールは送りません)。
 
 - Supabase の「Authentication」→「Sign In / Providers」→「Email」で **Confirm email をオフ**にして保存
 
