@@ -93,9 +93,9 @@ async function loadEquipment() {
     toast("機材の読み込みに失敗しました: " + error.message);
     return;
   }
-  equipmentList = (data || []).sort(
-    (a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name, "ja")
-  );
+  // カテゴリの並び順(CATEGORIES の順)→ 製品名の順。一覧にないカテゴリは最後
+  const catIndex = (c) => (CATEGORIES.indexOf(c) === -1 ? 999 : CATEGORIES.indexOf(c));
+  equipmentList = (data || []).sort((a, b) => catIndex(a.category) - catIndex(b.category) || a.name.localeCompare(b.name, "ja"));
   const acc = $("#acc-list");
   acc.innerHTML = "";
   equipmentList
@@ -116,8 +116,13 @@ function renderLibrary() {
     ul.append(h("li", { class: "empty" }, equipmentList.length ? "該当する機材がありません" : "機材がまだ登録されていません"));
     return;
   }
+  let lastCategory = null;
   items.forEach((eq) => {
     const own = user && eq.created_by === user.id;
+    if (eq.category !== lastCategory) {
+      lastCategory = eq.category;
+      ul.append(h("li", { class: "cat-head" }, eq.category));
+    }
     ul.append(
       h(
         "li",
@@ -480,34 +485,40 @@ function svgPoint(e) {
   return pt.matrixTransform(svg.getScreenCTM().inverse());
 }
 
-// 接続済みの丸をつかんで別のポートへドロップすると、つかんだ丸は動かさず、接続先だけを付け替える
-function reconnect(connId, cardA, portIdA, cardC, portIdC) {
-  const old = project.connections.find((cn) => cn.id === connId);
-  if (!old) return false;
+// 接続済みの丸をつかんで別のポートへドロップすると、つかんだ側の端だけが移る(相手側は動かない)
+//   INPUT の丸 → ほかの INPUT の丸 / OUTPUT の丸 → ほかの OUTPUT の丸
+// Quad: 入力側の丸は1本だけ移り、共有している出力側の丸は4本まとめて移る
+function moveConnectionEnd(connId, cardA, portIdA, cardC, portIdC) {
+  const cn = project.connections.find((x) => x.id === connId);
   const pa = portOf(cardA, portIdA);
   const pc = portOf(cardC, portIdC);
-  if (!pa || !pc) return false;
-  if (cardA.id === cardC.id) {
-    toast("同じ機材には接続できません");
-    return false;
-  }
+  if (!cn || !pa || !pc) return false;
+  const isFrom = cn.from.card === cardA.id && cn.from.port === portIdA;
+
   if (isPortUsed(cardC.id, portIdC)) {
     toast("そのポートはすでに接続済みです");
     return false;
   }
-  const o = orientPorts(pa, pc);
-  if (!o) {
-    toast("接続できません(コネクターの種類、または入力/出力の組み合わせが合いません)");
+  if (isFrom ? !isOutputPort(pc) : !isInputPort(pc)) {
+    toast(isFrom ? "OUTPUT の丸は、ほかの OUTPUT の丸にだけ付け替えできます" : "INPUT の丸は、ほかの INPUT の丸にだけ付け替えできます");
     return false;
   }
-  const a = { card: cardA.id, port: pa.id };
-  const c = { card: cardC.id, port: pc.id };
-  const [from, to] = o[0] === pa ? [a, c] : [c, a];
-  project.connections = project.connections.filter((cn) => cn.id !== connId);
-  project.connections.push({ id: uid(), from: from, to: to });
+  if (pc.type !== pa.type) {
+    toast("コネクターの種類が違います(" + pa.type + " → " + pc.type + ")");
+    return false;
+  }
+  const members = cn.group && isFrom ? project.connections.filter((x) => x.group === cn.group) : [cn];
+  if (members.some((m) => (isFrom ? m.to.card : m.from.card) === cardC.id)) {
+    toast("接続の相手と同じ機材には付け替えできません");
+    return false;
+  }
+  members.forEach((m) => {
+    if (isFrom) m.from = { card: cardC.id, port: pc.id };
+    else m.to = { card: cardC.id, port: pc.id };
+  });
   markDirty();
   render();
-  toast("接続先を変更しました");
+  toast("接続を付け替えました");
   return true;
 }
 
@@ -543,20 +554,20 @@ svg.addEventListener("pointerdown", (e) => {
     let connId = null;
 
     if (isPortUsed(cardId, portId)) {
-      // 接続済み → 付け替えモード(Quad は4本1組なので対象外)
+      // 接続済み → 付け替えモード(つかんだ丸が移る)
       const cn = project.connections.find(
         (x) => (x.from.card === cardId && x.from.port === portId) || (x.to.card === cardId && x.to.port === portId)
       );
       if (!cn) return;
-      if (cn.group) {
-        toast("Quad の接続は付け替えできません。右パネルで削除して作り直してください");
-        return;
-      }
       type = "reconnect";
       connId = cn.id;
-      // 元の線をうすくして、つかんでいることを分かりやすくする
-      const hit = svg.querySelector('[data-conn="' + cn.id + '"]');
-      if (hit && hit.previousSibling) hit.previousSibling.setAttribute("opacity", "0.25");
+      // 動かす線をうすくして、つかんでいることを分かりやすくする(Quad の出力側は4本とも)
+      const isFrom = cn.from.card === cardId && cn.from.port === portId;
+      const moving = cn.group && isFrom ? project.connections.filter((x) => x.group === cn.group) : [cn];
+      moving.forEach((m) => {
+        const hit = svg.querySelector('[data-conn="' + m.id + '"]');
+        if (hit && hit.previousSibling) hit.previousSibling.setAttribute("opacity", "0.25");
+      });
     }
 
     const path = svgEl("path", {
@@ -637,15 +648,12 @@ window.addEventListener("pointerup", (e) => {
   const tp = t ? t.getAttribute("data-port") : null;
 
   if (d.type === "reconnect") {
-    // どこにも落とさなかった、または元の相手に戻した場合は何も変えない(うすくした線を戻す)
-    const old = project.connections.find((cn) => cn.id === d.connId);
-    const same =
-      old && tc && ((old.from.card === tc.id && old.from.port === tp) || (old.to.card === tc.id && old.to.port === tp));
-    if (!tc || !from || same) {
+    // どこにも落とさなかった、またはつかんだ丸自身に戻した場合は何も変えない(うすくした線を戻す)
+    if (!tc || !from || (tc.id === d.cardId && tp === d.portId)) {
       draw();
       return;
     }
-    if (!reconnect(d.connId, from, d.portId, tc, tp)) draw();
+    if (!moveConnectionEnd(d.connId, from, d.portId, tc, tp)) draw();
     return;
   }
 

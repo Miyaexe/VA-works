@@ -75,6 +75,11 @@ function canConnect(from, to) {
   return fromOk && toOk;
 }
 
+// 入力側として使えるポートか
+function isInputPort(p) {
+  return p.io === "INPUT" || p.io === "IN/OUT";
+}
+
 // 出力側として使えるポートか
 function isOutputPort(p) {
   return p.io === "OUTPUT" || p.io === "IN/OUT";
