@@ -2,7 +2,7 @@
 // anon key は公開前提のキーです(データはRLSで保護されます)。service_role キーは絶対に入れないでください。
 const CONFIG = {
   SUPABASE_URL: "https://xaqlxlkwlwgetqgybrrm.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_ANON_KEY",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhhcWx4bGt3bHdnZXRxZ3licnJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3OTEwMjAsImV4cCI6MjExMTM2NzAyMH0.7jJ7v68mUcedzt7aXvFnIF81WvOVrXY82GDSSnDcCgI",
 
   // ユーザー名ログイン用。ユーザー名から「ユーザー名@このドメイン」という内部用メールを作ります。
   // 実際にメールは送られません。登録時にメール形式エラーになる場合だけ変更してください。
