@@ -552,6 +552,8 @@ svg.addEventListener("pointerdown", (e) => {
     const start = portPoint(c, portId);
     let type = "conn";
     let connId = null;
+    // プレビュー線の出発点。通常は押した丸から、付け替え時は「つかんでいない側の端」から伸ばす
+    let starts = [{ pt: start, endSide: start.side === "R" ? "L" : "R" }];
 
     if (isPortUsed(cardId, portId)) {
       // 接続済み → 付け替えモード(つかんだ丸が移る)
@@ -568,17 +570,28 @@ svg.addEventListener("pointerdown", (e) => {
         const hit = svg.querySelector('[data-conn="' + m.id + '"]');
         if (hit && hit.previousSibling) hit.previousSibling.setAttribute("opacity", "0.25");
       });
+      // つかんだ丸が動くので、動かない相手側の端から線を伸ばす(Quad の出力側は4つの接続先から)
+      starts = moving
+        .map((m) => {
+          const other = isFrom ? m.to : m.from;
+          const oc = getCard(other.card);
+          return { pt: oc ? portPoint(oc, other.port) : null, endSide: start.side };
+        })
+        .filter((x) => x.pt);
     }
 
-    const path = svgEl("path", {
-      d: "M" + start.x + "," + start.y,
-      fill: "none",
-      stroke: CONNECTOR_COLORS[start.port.type] || "#555",
-      "stroke-width": 2.5,
-      "pointer-events": "none",
+    const paths = starts.map((st) => {
+      const path = svgEl("path", {
+        d: "M" + st.pt.x + "," + st.pt.y,
+        fill: "none",
+        stroke: CONNECTOR_COLORS[start.port.type] || "#555",
+        "stroke-width": 2.5,
+        "pointer-events": "none",
+      });
+      svg.appendChild(path);
+      return path;
     });
-    svg.appendChild(path);
-    drag = { type: type, connId: connId, cardId: cardId, portId: portId, path: path, start: start };
+    drag = { type: type, connId: connId, cardId: cardId, portId: portId, paths: paths, starts: starts };
     e.preventDefault();
     return;
   }
@@ -623,8 +636,10 @@ window.addEventListener("pointermove", (e) => {
     drag.moved = true;
     draw();
   } else {
-    const end = { x: p.x, y: p.y, side: drag.start.side === "R" ? "L" : "R" };
-    drag.path.setAttribute("d", connGeom(drag.start, end).d);
+    drag.paths.forEach((path, i) => {
+      const st = drag.starts[i];
+      path.setAttribute("d", connGeom(st.pt, { x: p.x, y: p.y, side: st.endSide }).d);
+    });
   }
 });
 
@@ -640,7 +655,7 @@ window.addEventListener("pointerup", (e) => {
     return;
   }
 
-  d.path.remove();
+  d.paths.forEach((x) => x.remove());
   const el = document.elementFromPoint(e.clientX, e.clientY);
   const t = el && el.closest ? el.closest(".port-hit") : null;
   const from = getCard(d.cardId);
