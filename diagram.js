@@ -6,7 +6,7 @@ const FOOTER_H = 56;
 const CARD_W = 240;
 const MIN_CARD_W = 180;
 // カードを置ける範囲(左右・上は CARD_PAD の内側、下はフッターの手前まで)
-const CARD_PAD = 28;
+const CARD_PAD = 30;
 const CARD_BOTTOM = ART_H - FOOTER_H - 20;
 // 配線ルート
 const ROUTE_STUB = 14;      // ポートからまっすぐ出す長さ
