@@ -71,3 +71,22 @@ create policy "versions_owner_all" on public.project_versions
   for all to authenticated
   using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()))
   with check (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
+
+-- ④ 追加された選択肢(INPUT/OUTPUT・種別・コネクター種類・カテゴリー)。だれでも閲覧、ログインユーザーが追加
+create table if not exists public.custom_options (
+  id uuid primary key default gen_random_uuid(),
+  field text not null check (field in ('io','kind','type','category')),
+  value text not null check (char_length(value) between 1 and 40),
+  dir text,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (field, value)
+);
+alter table public.custom_options enable row level security;
+drop policy if exists "custom_options_select_all" on public.custom_options;
+create policy "custom_options_select_all" on public.custom_options for select using (true);
+drop policy if exists "custom_options_insert_auth" on public.custom_options;
+create policy "custom_options_insert_auth" on public.custom_options for insert to authenticated with check (created_by = auth.uid());
+revoke all on public.custom_options from anon, authenticated;
+grant select on public.custom_options to anon, authenticated;
+grant insert on public.custom_options to authenticated;

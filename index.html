@@ -109,6 +109,20 @@
     </form>
   </dialog>
 
+  <!-- 選択肢の追加 -->
+  <dialog id="opt-dialog">
+    <form id="opt-form" method="dialog">
+      <h2 id="opt-title">選択肢を追加</h2>
+      <label>名前 <input id="opt-name" type="text" maxlength="40" required></label>
+      <label id="opt-extra-wrap" hidden><span id="opt-extra-label"></span> <select id="opt-extra"></select></label>
+      <p id="opt-msg" class="msg"></p>
+      <div class="dialog-actions">
+        <button type="button" id="opt-cancel">キャンセル</button>
+        <button type="submit" class="primary">追加</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- プロジェクト一覧 -->
   <dialog id="projects-dialog" class="wide">
     <h2>保存したプロジェクト</h2>

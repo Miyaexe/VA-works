@@ -147,7 +147,7 @@ dialog small { color: #868e96; }
 .tab { flex: 1; }
 .tab.active { background: #e7f5ff; border-color: #1c7ed6; color: #1864ab; font-weight: 700; }
 
-.port-row { display: grid; grid-template-columns: 1fr 1fr 14px 70px 36px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.port-row { display: grid; grid-template-columns: 1fr 1fr 1fr 14px 64px 36px; gap: 6px; align-items: center; margin-bottom: 6px; }
 
 .proj { border: 1px solid #dee2e6; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
 .proj-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }

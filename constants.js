@@ -31,6 +31,32 @@ function isAudioCategory(c) {
 // コネクターの種類(詳細規格は選ばない)
 const CONNECTOR_TYPES = ["BNC", "HDMI", "XLR", "NL4", "LAN"];
 const IO_OPTIONS = ["INPUT", "OUTPUT", "IN/OUT"];
+const KIND_OPTIONS = ["Loop", "AUX", "Mix"]; // 種別(未選択も可)
+// 向き(in=入力側 / out=出力側 / both=どちらも)。追加した選択肢は追加時に向きを決める
+const IO_DIRS = { INPUT: "in", OUTPUT: "out", "IN/OUT": "both" };
+function ioDir(io) { return IO_DIRS[io] || "out"; }
+
+// 追加された選択肢を取り込む(DB の custom_options の行)
+function applyCustomOptions(rows) {
+  (rows || []).forEach((r) => {
+    if (r.field === "io" && !IO_OPTIONS.includes(r.value)) { IO_OPTIONS.push(r.value); IO_DIRS[r.value] = r.dir || "out"; }
+    else if (r.field === "kind" && !KIND_OPTIONS.includes(r.value)) KIND_OPTIONS.push(r.value);
+    else if (r.field === "type" && !CONNECTOR_TYPES.includes(r.value)) CONNECTOR_TYPES.push(r.value);
+    else if (r.field === "category" && !CATEGORIES.includes(r.value)) {
+      const g = CATEGORY_GROUPS.find((x) => x.name === r.dir) || CATEGORY_GROUPS[0];
+      g.categories.push(r.value);
+      CATEGORIES.push(r.value);
+    }
+  });
+}
+
+// コネクター種類の色(未定義の種類は名前から決める)
+function connColor(type) {
+  if (CONNECTOR_COLORS[type]) return CONNECTOR_COLORS[type];
+  let hsh = 0;
+  for (const ch of String(type)) hsh = (hsh * 31 + ch.charCodeAt(0)) % 360;
+  return "hsl(" + hsh + ",65%,40%)";
+}
 
 const CONNECTOR_COLORS = {
   BNC: "#e03131",
@@ -48,7 +74,7 @@ function uid() {
 }
 
 function ioShort(io) {
-  return io === "INPUT" ? "IN" : io === "OUTPUT" ? "OUT" : "I/O";
+  return io === "INPUT" ? "IN" : io === "OUTPUT" ? "OUT" : io === "IN/OUT" ? "I/O" : io;
 }
 
 // 登録されたポート定義(数量つき)を、個別のポートに展開する
@@ -58,13 +84,14 @@ function expandPorts(ports) {
   (ports || []).forEach((p, pi) => {
     const qty = Math.max(1, parseInt(p.qty, 10) || 1);
     for (let n = 1; n <= qty; n++) {
-      const key = p.io + "-" + p.type;
+      const key = p.io + "-" + (p.kind || "") + "-" + p.type;
       counters[key] = (counters[key] || 0) + 1;
       out.push({
         id: pi + "-" + n,
         io: p.io,
         type: p.type,
-        label: ioShort(p.io) + " " + p.type + " " + counters[key],
+        kind: p.kind || "",
+        label: ioShort(p.io) + (p.kind ? " " + p.kind : "") + " " + p.type + " " + counters[key],
       });
     }
   });
@@ -83,19 +110,19 @@ function cardName(card) {
 // from → to に接続できるか(コネクター種類が同じで、出力側→入力側)
 function canConnect(from, to) {
   if (from.type !== to.type) return false;
-  const fromOk = from.io === "OUTPUT" || from.io === "IN/OUT";
-  const toOk = to.io === "INPUT" || to.io === "IN/OUT";
+  const fromOk = ioDir(from.io) !== "in";
+  const toOk = ioDir(to.io) !== "out";
   return fromOk && toOk;
 }
 
 // 入力側として使えるポートか
 function isInputPort(p) {
-  return p.io === "INPUT" || p.io === "IN/OUT";
+  return ioDir(p.io) !== "out";
 }
 
 // 出力側として使えるポートか
 function isOutputPort(p) {
-  return p.io === "OUTPUT" || p.io === "IN/OUT";
+  return ioDir(p.io) !== "in";
 }
 
 // 2つのポートの向きを決める。接続できなければ null

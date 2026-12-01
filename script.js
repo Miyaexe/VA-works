@@ -643,7 +643,7 @@ svg.addEventListener("pointerdown", (e) => {
       const path = svgEl("path", {
         d: "M" + st.pt.x + "," + st.pt.y,
         fill: "none",
-        stroke: CONNECTOR_COLORS[start.port.type] || "#555",
+        stroke: connColor(start.port.type),
         "stroke-width": 2.5,
         "pointer-events": "none",
       });
@@ -753,19 +753,95 @@ function requireLogin() {
   return true;
 }
 
+// ---------- 選択肢の追加(保存して今後も使える) ----------
+const NEW_VAL = "__new__";
+
+// 名前(と必要なら向き・大枠)を聞く。キャンセルなら null
+function promptOption(title, extra) {
+  return new Promise((resolve) => {
+    const dlg = $("#opt-dialog");
+    $("#opt-title").textContent = title;
+    $("#opt-name").value = "";
+    $("#opt-msg").textContent = "";
+    $("#opt-extra-wrap").hidden = !extra;
+    if (extra) {
+      $("#opt-extra-label").textContent = extra.label;
+      const sel = $("#opt-extra");
+      sel.innerHTML = "";
+      extra.options.forEach((o) => sel.append(h("option", { value: o.value }, o.label)));
+    }
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
+    $("#opt-form").onsubmit = (e) => {
+      e.preventDefault();
+      const name = $("#opt-name").value.trim();
+      if (!name) { $("#opt-msg").textContent = "名前を入力してください"; return; }
+      finish({ name, extra: extra ? $("#opt-extra").value : null });
+    };
+    $("#opt-cancel").onclick = () => finish(null);
+    dlg.oncancel = () => finish(null);
+    dlg.showModal();
+    $("#opt-name").focus();
+  });
+}
+
+// field: io / kind / type / category。保存できたら追加した値を返す(失敗・中止は null)
+async function addOption(field, title, existing, extra) {
+  if (!requireLogin()) return null;
+  const r = await promptOption(title, extra);
+  if (!r) return null;
+  const value = r.name;
+  const dup = existing.find((x) => x.toLowerCase() === value.toLowerCase());
+  if (dup) { toast("「" + dup + "」はすでにあります"); return dup; }
+  const { error } = await sb.from("custom_options").insert({ field, value, dir: r.extra });
+  if (error) { toast("追加できませんでした: " + error.message); return null; }
+  applyCustomOptions([{ field, value, dir: r.extra }]);
+  toast("「" + value + "」を追加しました");
+  return value;
+}
+
+async function loadCustomOptions() {
+  if (!sb) return;
+  const { data } = await sb.from("custom_options").select("*");
+  applyCustomOptions(data || []);
+  buildCategorySelect();
+  rebuildCategoryFilter();
+}
+
+function buildCategorySelect(selected) {
+  const sel = $("#f-category");
+  const cur = selected || sel.value;
+  sel.innerHTML = "";
+  CATEGORY_GROUPS.forEach((g) => sel.append(h("optgroup", { label: g.name }, g.categories.map((c) => h("option", { value: c }, c)))));
+  sel.append(h("option", { value: NEW_VAL }, "＋ NewCategory"));
+  sel.value = CATEGORIES.includes(cur) ? cur : CATEGORIES[0];
+  sel.dataset.prev = sel.value;
+}
+
+$("#f-category").addEventListener("change", async (e) => {
+  const sel = e.target;
+  if (sel.value !== NEW_VAL) { sel.dataset.prev = sel.value; return; }
+  const v = await addOption("category", "新しいカテゴリー", CATEGORIES, {
+    label: "大枠", options: CATEGORY_GROUPS.map((g) => ({ value: g.name, label: g.name })),
+  });
+  buildCategorySelect(v || sel.dataset.prev);
+  if (v) rebuildCategoryFilter();
+});
+
 function openEquipmentDialog(eq) {
   if (!requireLogin()) return;
   editingEq = eq || null;
   $("#eq-dialog-title").textContent = eq ? "機材を編集" : "機材を登録";
-  $("#f-category").value = eq ? eq.category : CATEGORIES[0];
+  if (eq && eq.category && !CATEGORIES.includes(eq.category)) applyCustomOptions([{ field: "category", value: eq.category, dir: "Visual" }]);
+  buildCategorySelect(eq ? eq.category : CATEGORIES[0]);
   $("#f-name").value = eq ? eq.name : "";
   $("#f-maker").value = eq && eq.maker ? eq.maker : "";
   $("#f-voltage").value = eq && eq.rated_voltage != null ? eq.rated_voltage : "";
   $("#f-current").value = eq && eq.rated_current != null ? eq.rated_current : "";
   $("#f-power").value = eq && eq.power_w != null ? eq.power_w : "";
   formPorts = eq
-    ? (eq.ports || []).map((p) => ({ io: p.io, type: p.type, qty: p.qty || 1 }))
-    : [{ io: "INPUT", type: "HDMI", qty: 1 }];
+    ? (eq.ports || []).map((p) => ({ io: p.io, kind: p.kind || "", type: p.type, qty: p.qty || 1 }))
+    : [{ io: "INPUT", kind: "", type: "HDMI", qty: 1 }];
   $("#eq-msg").textContent = "";
   renderPortRows();
   $("#eq-dialog").showModal();
@@ -775,11 +851,32 @@ function renderPortRows() {
   const box = $("#f-ports");
   box.innerHTML = "";
   formPorts.forEach((p, i) => {
-    const ioSel = h("select", { value: p.io, onChange: (e) => { p.io = e.target.value; } }, IO_OPTIONS.map((o) => h("option", { value: o }, o)));
-    const typeSel = h("select", { value: p.type, onChange: (e) => { p.type = e.target.value; } }, CONNECTOR_TYPES.map((t) => h("option", { value: t }, t)));
+    const mkSel = (key, list, blank, title, extra) => {
+      const sel = h("select", { title });
+      const fill = () => {
+        sel.innerHTML = "";
+        if (blank) sel.append(h("option", { value: "" }, blank));
+        list().forEach((o) => sel.append(h("option", { value: o }, o)));
+        sel.append(h("option", { value: NEW_VAL }, "＋ 追加"));
+        sel.value = p[key];
+      };
+      sel.addEventListener("change", async () => {
+        if (sel.value !== NEW_VAL) { p[key] = sel.value; return; }
+        const v = await addOption(key, "新しい" + title, list().concat(), extra);
+        if (v) p[key] = v;
+        renderPortRows();
+      });
+      fill();
+      return sel;
+    };
+    const ioSel = mkSel("io", () => IO_OPTIONS, null, "INPUT/OUTPUT", {
+      label: "向き", options: [{ value: "in", label: "入力として扱う" }, { value: "out", label: "出力として扱う" }, { value: "both", label: "入出力どちらも" }],
+    });
+    const kindSel = mkSel("kind", () => KIND_OPTIONS, "種別なし", "種別(Loop/AUX/Mix)", null);
+    const typeSel = mkSel("type", () => CONNECTOR_TYPES, null, "コネクター種類", null);
     const qty = h("input", { type: "number", min: 1, max: 99, value: p.qty || 1, onInput: (e) => { p.qty = parseInt(e.target.value, 10) || 1; } });
     const del = h("button", { type: "button", class: "mini danger", onClick: () => { formPorts.splice(i, 1); renderPortRows(); } }, "✕");
-    box.append(h("div", { class: "port-row" }, ioSel, typeSel, h("span", {}, "×"), qty, del));
+    box.append(h("div", { class: "port-row" }, ioSel, kindSel, typeSel, h("span", {}, "×"), qty, del));
   });
   if (!formPorts.length) box.append(h("p", { class: "muted" }, "コネクターが未登録です"));
 }
@@ -797,7 +894,7 @@ function updatePowerFromVA() {
 $("#f-voltage").addEventListener("input", updatePowerFromVA);
 $("#f-current").addEventListener("input", updatePowerFromVA);
 $("#btn-add-port").addEventListener("click", () => {
-  formPorts.push({ io: "INPUT", type: "HDMI", qty: 1 });
+  formPorts.push({ io: "INPUT", kind: "", type: "HDMI", qty: 1 });
   renderPortRows();
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
@@ -813,6 +910,7 @@ $("#eq-form").addEventListener("submit", async (e) => {
     power_w: numOrNull($("#f-power").value),
     ports: formPorts.map((p) => ({
       io: p.io,
+      kind: p.kind || "",
       type: p.type,
       qty: Math.max(1, parseInt(p.qty, 10) || 1),
     })),
@@ -1206,9 +1304,7 @@ window.addEventListener("beforeunload", (e) => {
 
 // ---------- 起動 ----------
 async function init() {
-  CATEGORY_GROUPS.forEach((g) =>
-    $("#f-category").append(h("optgroup", { label: g.name }, g.categories.map((c) => h("option", { value: c }, c))))
-  );
+  buildCategorySelect();
   buildGroupTabs();
   rebuildCategoryFilter();
   loadSettings();
@@ -1227,6 +1323,7 @@ async function init() {
       updateUserUI();
       renderLibrary();
     });
+    await loadCustomOptions();
     await loadEquipment();
   }
   if (user) {

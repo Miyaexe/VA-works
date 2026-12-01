@@ -60,8 +60,8 @@ function cardInfoLines(card) {
 // カードの大きさとポート位置(カード左上からの相対座標)
 function layoutCard(card) {
   const ports = expandPorts(card.equipment.ports);
-  const leftPorts = ports.filter((p) => p.io === "INPUT");
-  const rightPorts = ports.filter((p) => p.io !== "INPUT");
+  const leftPorts = ports.filter((p) => ioDir(p.io) === "in");
+  const rightPorts = ports.filter((p) => ioDir(p.io) !== "in");
   const rows = Math.max(leftPorts.length, rightPorts.length);
   const portsH = rows ? rows * PORT_ROW + 10 : 0;
   const maxH = CARD_BOTTOM - CARD_PAD;
@@ -434,7 +434,7 @@ function renderDiagram(svg, project, opts) {
     const a = pointOf(cn.from.card, cn.from.port);
     const b = pointOf(cn.to.card, cn.to.port);
     if (!a || !b) return;
-    const color = CONNECTOR_COLORS[a.port.type] || "#555";
+    const color = connColor(a.port.type);
     const d = routes[cn.id] || connGeom(a, b).d; // ルートが見つからないときだけ曲線
     // 実線のみ(説明タグは付けない)
     gConn.appendChild(svgEl("path", { d: d, fill: "none", stroke: color, "stroke-width": 2.5 }));
@@ -464,7 +464,7 @@ function renderDiagram(svg, project, opts) {
 
     Object.keys(L.pos).forEach((pid) => {
       const p = L.pos[pid];
-      const color = CONNECTOR_COLORS[p.port.type] || "#555";
+      const color = connColor(p.port.type);
       const isUsed = used.has(c.id + ":" + pid);
       g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: 5, fill: isUsed ? color : "#ffffff", stroke: color, "stroke-width": 2 }));
       svgText(g, clipText(portText(p.port), Math.floor((L.w / 2 - 14) / 5)), p.side === "L" ? 11 : L.w - 11, p.y + 3.5, {

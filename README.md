@@ -65,6 +65,8 @@ git push -u origin main
 6. 「出力」ボタンで出力(形式は「設定」で PNG / PDF を選択。PDF はブラウザの印刷画面から保存)
 7. 「設定」で保存方法(手動 / 10分ごと自動 / 30分ごと自動)を変更。自動保存はログイン中で変更があるときだけ新しい版として保存します。設定はこのブラウザに保存されます
 
+機材登録のコネクター欄は「INPUT/OUTPUT・種別(Loop/AUX/Mix)・コネクター種類」。各プルダウンの「＋ 追加」と、カテゴリの「＋ NewCategory」で選択肢を追加でき、全員が今後使えるよう Supabase(custom_options)に保存されます(schema.sql の④を実行済みであること)。
+
 カテゴリは Visual(LED Screen〜Visual Accessories)と Audio(Console〜Audio Accessories)の2つの大枠に分かれ、ライブラリで大枠ごとに絞り込めます。
 
 ## 仕組みのメモ
