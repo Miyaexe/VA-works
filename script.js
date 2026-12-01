@@ -876,7 +876,7 @@ function renderPortRows() {
     const typeSel = mkSel("type", () => CONNECTOR_TYPES, null, "コネクター種類", null);
     const qty = h("input", { type: "number", min: 1, max: 99, value: p.qty || 1, onInput: (e) => { p.qty = parseInt(e.target.value, 10) || 1; } });
     const del = h("button", { type: "button", class: "mini danger", onClick: () => { formPorts.splice(i, 1); renderPortRows(); } }, "✕");
-    box.append(h("div", { class: "port-row" }, ioSel, kindSel, typeSel, h("span", {}, "×"), qty, del));
+    box.append(h("div", { class: "port-row" }, kindSel, ioSel, typeSel, h("span", {}, "×"), qty, del));
   });
   if (!formPorts.length) box.append(h("p", { class: "muted" }, "コネクターが未登録です"));
 }
