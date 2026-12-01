@@ -716,7 +716,7 @@ svg.addEventListener("pointerdown", (e) => {
 
   const connEl = e.target.closest("[data-conn]");
   if (connEl) {
-    // 線: ドラッグで動かす。動かさずにクリックだけなら削除の確認
+    // 線: ドラッグで動かす(クリックだけでは何もしない。削除は右パネルの✕)
     const id = connEl.getAttribute("data-conn");
     const pt = svgPoint(e);
     const w = prepareWireDrag(id, pt);
@@ -874,7 +874,7 @@ window.addEventListener("pointerup", (e) => {
     if (d.moved) {
       markDirty();
       draw();
-    } else if (confirm("この接続を削除しますか?")) removeConnection(d.connId);
+    }
     return;
   }
   if (d.type === "card" || d.type === "resize") {
