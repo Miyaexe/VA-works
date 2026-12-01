@@ -852,11 +852,18 @@ window.addEventListener("pointermove", (e) => {
   }
 });
 
-// 手で動かした線は、右クリックで自動ルートに戻す
+// 線を右クリックで削除(確認あり)
 svg.addEventListener("contextmenu", (e) => {
   const el = e.target.closest("[data-conn]");
   if (!el) return;
   e.preventDefault();
+  if (confirm("この接続を削除しますか?")) removeConnection(el.getAttribute("data-conn"));
+});
+
+// 手で動かした線は、ダブルクリックで自動ルートに戻す
+svg.addEventListener("dblclick", (e) => {
+  const el = e.target.closest("[data-conn]");
+  if (!el) return;
   const cn = project.connections.find((x) => x.id === el.getAttribute("data-conn"));
   if (cn && cn.manual) {
     delete cn.manual;
