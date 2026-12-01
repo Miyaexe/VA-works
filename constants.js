@@ -1,18 +1,31 @@
 // 定数と共通ヘルパー
 
-const CATEGORIES = [
-  "LED Screen", "LED Processor", "Projector", "Projector Lens", "Display", "Display Stand",
-  "Media Server", "Recorder / Player", "Camera", "Camera Lens", "Tripod", "View Finder",
-  "CCU", "Remote Controller", "Multi view", "Multi Screen Processor", "Switcher",
-  "Matrix Switcher", "Distributor", "Converter", "Visual Accessories",
-  "Console", "Speaker", "Power Amplifier", "Stage Box", "L2 Switch", "Microphone", "Audio Accessories",
+// カテゴリは大枠(Visual / Audio)に分けて管理する
+const CATEGORY_GROUPS = [
+  {
+    name: "Visual",
+    categories: [
+      "LED Screen", "LED Processor", "Projector", "Projector Lens", "Display", "Display Stand",
+      "Media Server", "Recorder / Player", "Camera", "Camera Lens", "Tripod", "View Finder",
+      "CCU", "Remote Controller", "Multi view", "Multi Screen Processor", "Switcher",
+      "Matrix Switcher", "Distributor", "Converter", "Visual Accessories",
+    ],
+  },
+  {
+    name: "Audio",
+    categories: ["Console", "Speaker", "Power Amplifier", "Stage Box", "L2 Switch", "Microphone", "Audio Accessories"],
+  },
 ];
+const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.categories);
 
-// Console 以降は音声系として色分けする
-const AUDIO_START_INDEX = CATEGORIES.indexOf("Console");
+// カテゴリが属する大枠の名前(どちらにも属さなければ空文字)
+function groupOf(category) {
+  const g = CATEGORY_GROUPS.find((x) => x.categories.includes(category));
+  return g ? g.name : "";
+}
+// 音声系は配線図のカード見出しを緑にする
 function isAudioCategory(c) {
-  const i = CATEGORIES.indexOf(c);
-  return i >= AUDIO_START_INDEX;
+  return groupOf(c) === "Audio";
 }
 
 // コネクターの種類(詳細規格は選ばない)

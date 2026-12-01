@@ -18,13 +18,14 @@
       <label>作成者 <input id="author" type="text" placeholder="作成者"></label>
       <span id="version-badge" class="badge">Ver. —</span>
       <span id="dirty" class="dirty" hidden>● 未保存の変更</span>
+      <span id="autosave-badge" class="autosave" hidden></span>
     </div>
     <div class="actions">
       <button id="btn-new" type="button">新規</button>
       <button id="btn-projects" type="button">開く</button>
       <button id="btn-save" type="button" class="primary">保存</button>
-      <button id="btn-png" type="button">PNG</button>
-      <button id="btn-print" type="button">A3印刷 / PDF</button>
+      <button id="btn-export" type="button">出力</button>
+      <button id="btn-settings" type="button">設定</button>
       <span id="user-area"></span>
     </div>
   </header>
@@ -36,6 +37,7 @@
         <button id="btn-new-equipment" type="button" class="primary">＋ 機材登録</button>
       </div>
       <input id="eq-search" type="search" placeholder="製品名・メーカーで検索">
+      <div id="eq-groups" class="seg"></div>
       <select id="eq-category"><option value="">すべてのカテゴリ</option></select>
       <ul id="eq-list" class="eq-list"></ul>
     </aside>
@@ -113,6 +115,28 @@
     <div id="projects-list"></div>
     <div class="dialog-actions">
       <button type="button" id="projects-close">閉じる</button>
+    </div>
+  </dialog>
+
+  <!-- 設定 -->
+  <dialog id="settings-dialog">
+    <h2>設定</h2>
+    <section class="set-sec">
+      <h3>保存設定</h3>
+      <label><input type="radio" name="save-mode" value="manual"> 手動保存のみ</label>
+      <label><input type="radio" name="save-mode" value="auto10"> 10分ごとに自動保存</label>
+      <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>
+      <p class="muted">自動保存は、ログイン中で未保存の変更があるときだけ行います。保存のたびにバージョンが +1 されます。</p>
+    </section>
+    <section class="set-sec">
+      <h3>出力形式</h3>
+      <label><input type="radio" name="export-format" value="png"> PNG(画像)</label>
+      <label><input type="radio" name="export-format" value="pdf"> PDF(A3横・印刷画面で「PDFとして保存」)</label>
+      <p class="muted">上部の「出力」ボタンで、ここで選んだ形式で書き出します。</p>
+    </section>
+    <p class="muted">設定はこのブラウザに保存されます。</p>
+    <div class="dialog-actions">
+      <button type="button" id="settings-close" class="primary">閉じる</button>
     </div>
   </dialog>
 

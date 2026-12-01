@@ -98,6 +98,44 @@ function fitZoom() {
 }
 
 // ---------- 機材ライブラリ ----------
+let libGroup = ""; // 大枠の絞り込み(""=すべて / "Visual" / "Audio")
+
+// カテゴリの絞り込み欄を、選んだ大枠に合わせて作り直す
+function rebuildCategoryFilter() {
+  const sel = $("#eq-category");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  sel.append(h("option", { value: "" }, libGroup ? libGroup + " のすべてのカテゴリ" : "すべてのカテゴリ"));
+  CATEGORY_GROUPS.filter((g) => !libGroup || g.name === libGroup).forEach((g) => {
+    if (libGroup) g.categories.forEach((c) => sel.append(h("option", { value: c }, c)));
+    else sel.append(h("optgroup", { label: g.name }, g.categories.map((c) => h("option", { value: c }, c))));
+  });
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "";
+}
+
+function buildGroupTabs() {
+  const box = $("#eq-groups");
+  box.innerHTML = "";
+  [{ name: "", label: "すべて" }].concat(CATEGORY_GROUPS.map((g) => ({ name: g.name, label: g.name }))).forEach((g) => {
+    box.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: g.name === libGroup ? "active" : "",
+          onClick: () => {
+            libGroup = g.name;
+            buildGroupTabs();
+            rebuildCategoryFilter();
+            renderLibrary();
+          },
+        },
+        g.label
+      )
+    );
+  });
+}
+
 async function loadEquipment() {
   if (!sb) return;
   const { data, error } = await sb.from("equipment").select("*");
@@ -122,15 +160,24 @@ function renderLibrary() {
   const ul = $("#eq-list");
   ul.innerHTML = "";
   const items = equipmentList.filter(
-    (e) => (!cat || e.category === cat) && (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
+    (e) =>
+      (!libGroup || groupOf(e.category) === libGroup) &&
+      (!cat || e.category === cat) &&
+      (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
   );
   if (!items.length) {
     ul.append(h("li", { class: "empty" }, equipmentList.length ? "該当する機材がありません" : "機材がまだ登録されていません"));
     return;
   }
+  let lastGroup = null;
   let lastCategory = null;
   items.forEach((eq) => {
     const own = user && eq.created_by === user.id;
+    const grp = groupOf(eq.category);
+    if (!libGroup && grp !== lastGroup) {
+      lastGroup = grp;
+      ul.append(h("li", { class: "group-head" + (grp === "Audio" ? " audio" : "") }, grp || "その他"));
+    }
     if (eq.category !== lastCategory) {
       lastCategory = eq.category;
       ul.append(h("li", { class: "cat-head" }, eq.category));
@@ -865,8 +912,15 @@ async function signOut() {
 }
 
 // ---------- プロジェクトの保存・読み込み ----------
-async function saveProject() {
-  if (!requireLogin() || saving) return;
+// opts.auto === true のときは自動保存(ログイン中・未保存の変更があるときだけ、黙って保存する)
+async function saveProject(opts) {
+  const auto = !!(opts && opts.auto === true);
+  if (auto) {
+    if (!sb || !user || saving || !dirty) return;
+  } else if (!requireLogin() || saving) {
+    return;
+  }
+  const failed = (m) => toast((auto ? "自動保存に失敗しました: " : "保存に失敗しました: ") + m);
   saving = true;
   $("#btn-save").disabled = true;
   try {
@@ -876,7 +930,7 @@ async function saveProject() {
 
     if (!project.id) {
       const { data, error } = await sb.from("projects").insert({ ...base, version: 1, data: payload }).select("id").single();
-      if (error) return toast("保存に失敗しました: " + error.message);
+      if (error) return failed(error.message);
       project.id = data.id;
       nextVersion = 1;
     } else {
@@ -886,13 +940,13 @@ async function saveProject() {
         .update({ ...base, version: nextVersion, data: payload, updated_at: new Date().toISOString() })
         .eq("id", project.id)
         .select("id");
-      if (error) return toast("保存に失敗しました: " + error.message);
+      if (error) return failed(error.message);
       if (!data || !data.length) return toast("このプロジェクトを更新できません。「新規」から作り直してください");
     }
 
     const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, data: payload });
     if (e2) toast("履歴の保存に失敗しました: " + e2.message);
-    else toast("Ver." + nextVersion + " を保存しました");
+    else toast(auto ? "自動保存しました(Ver." + nextVersion + ")" : "Ver." + nextVersion + " を保存しました");
     project.version = nextVersion;
     dirty = false;
     draw();
@@ -1045,21 +1099,91 @@ function exportPng() {
   img.src = url;
 }
 
+function exportPdf() {
+  selectedCardId = null;
+  render();
+  window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は A3・横に設定済み)
+}
+
+// 「出力」ボタン: 設定で選んだ形式で書き出す
+function exportOutput() {
+  if (settings.exportFormat === "pdf") exportPdf();
+  else exportPng();
+}
+
+// ---------- 設定(このブラウザに保存) ----------
+const SETTINGS_KEY = "va-works-settings";
+const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
+let settings = { saveMode: "manual", exportFormat: "png" };
+let autoTimer = null;
+
+function loadSettings() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    if (o && o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
+    if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
+  } catch (e) {
+    /* 保存できない環境では初期値のまま */
+  }
+}
+
+function storeSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (e) {
+    /* 保存できなくても、このページを開いている間は有効 */
+  }
+}
+
+function applyAutoSave() {
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = null;
+  const min = SAVE_MODES[settings.saveMode];
+  if (min) autoTimer = setInterval(() => saveProject({ auto: true }), min * 60 * 1000);
+  const badge = $("#autosave-badge");
+  badge.hidden = !min;
+  badge.textContent = min ? "自動保存: " + min + "分ごと" : "";
+}
+
+function updateExportLabel() {
+  $("#btn-export").textContent = "出力(" + (settings.exportFormat === "pdf" ? "PDF" : "PNG") + ")";
+}
+
+function openSettings() {
+  document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
+  document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
+  $("#settings-dialog").showModal();
+}
+
+document.querySelectorAll('input[name="save-mode"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.saveMode = r.value;
+    storeSettings();
+    applyAutoSave();
+  })
+);
+document.querySelectorAll('input[name="export-format"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.exportFormat = r.value;
+    storeSettings();
+    updateExportLabel();
+  })
+);
+$("#btn-settings").addEventListener("click", openSettings);
+$("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
+
 // ---------- イベント登録 ----------
 $("#event-name").addEventListener("input", (e) => { project.eventName = e.target.value; markDirty(); draw(); });
 $("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
-$("#btn-save").addEventListener("click", saveProject);
+$("#btn-save").addEventListener("click", () => saveProject());
 $("#btn-projects").addEventListener("click", openProjects);
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
-$("#btn-png").addEventListener("click", exportPng);
-$("#btn-print").addEventListener("click", () => {
-  selectedCardId = null;
-  render();
-  window.print();
-});
+$("#btn-export").addEventListener("click", exportOutput);
 $("#btn-new").addEventListener("click", () => {
   if (dirty && !confirm("未保存の変更があります。破棄して新規作成しますか?")) return;
   project = newProject();
@@ -1082,10 +1206,14 @@ window.addEventListener("beforeunload", (e) => {
 
 // ---------- 起動 ----------
 async function init() {
-  CATEGORIES.forEach((c) => {
-    $("#eq-category").append(h("option", { value: c }, c));
-    $("#f-category").append(h("option", { value: c }, c));
-  });
+  CATEGORY_GROUPS.forEach((g) =>
+    $("#f-category").append(h("optgroup", { label: g.name }, g.categories.map((c) => h("option", { value: c }, c))))
+  );
+  buildGroupTabs();
+  rebuildCategoryFilter();
+  loadSettings();
+  applyAutoSave();
+  updateExportLabel();
   RESOLUTIONS.forEach((r) => $("#res-list").append(h("option", { value: r })));
   FPS_LIST.forEach((f) => $("#fps-list").append(h("option", { value: f })));
 

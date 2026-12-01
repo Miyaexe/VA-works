@@ -80,6 +80,16 @@ input, select {
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 .eq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seg { display: flex; gap: 4px; }
+.seg button { flex: 1; padding: 4px 8px; }
+.seg button.active { background: #e7f5ff; border-color: #1c7ed6; color: #1864ab; font-weight: 700; }
+.group-head { font-size: 13px; font-weight: 800; color: #fff; background: #1c7ed6; border-radius: 6px; padding: 3px 10px; margin: 12px 0 0; }
+.group-head.audio { background: #2f9e44; }
+.autosave { color: #2b8a3e; font-size: 12px; white-space: nowrap; }
+input[type="radio"] { width: auto; margin: 0; }
+.set-sec { margin-bottom: 14px; }
+.set-sec h3 { margin: 0 0 6px; font-size: 14px; }
+.set-sec label { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
 .cat-head { font-size: 12px; font-weight: 700; color: #1864ab; margin: 10px 0 0; padding-bottom: 3px; border-bottom: 2px solid #d0ebff; }
 .eq-item { border: 1px solid #dee2e6; border-radius: 8px; padding: 8px 10px; background: #f8f9fa; }
 .eq-item .name { font-weight: 700; }
