@@ -274,6 +274,10 @@ function removeConnection(id) {
 
 // Quad: この機材の出力ポート4つ → 接続先機材の入力ポート4つ(1番目同士、2番目同士…で4本1組)
 function addQuad(cardA, outIds, cardB, inIds) {
+  if (outIds.some((id) => { const p = portOf(cardA, id); return !p || p.type !== "BNC"; })) {
+    toast("Quad は BNC コネクターだけです");
+    return false;
+  }
   if (outIds.length !== 4 || new Set(outIds).size !== 4) {
     toast("Quad は、この機材の出力ポートを重複なく4つ選んでください");
     return false;
@@ -469,7 +473,7 @@ function connectionSection(card) {
     "select",
     {},
     h("option", { value: "single" }, "Single(1本)"),
-    h("option", { value: "quad" }, "Quad(4本)")
+    h("option", { value: "quad" }, "Quad(4本・BNCのみ)")
   );
   const mySels = h("div", { class: "conn-form" });
   const selCard = h("select", {});
@@ -478,6 +482,8 @@ function connectionSection(card) {
   const addBtn = h("button", { class: "primary" }, "接続を追加");
 
   const need = () => (selMode.value === "quad" ? 4 : 1);
+  // Quad は BNC だけ
+  const pool = () => (need() === 4 ? outPorts.filter((p) => p.type === "BNC") : outPorts);
   const portOpts = (list) => list.map((p) => h("option", { value: p.id }, portText(p)));
   const myPorts = () => [...mySels.querySelectorAll("select")].map((s) => outPorts.find((p) => p.id === s.value));
   // 接続先として選べるポート = 選んだ出力と同じコネクターの、空いている INPUT(IN/OUT 含む)
@@ -502,12 +508,12 @@ function connectionSection(card) {
   // ポート1で選んだポートから順に、2〜4番目を自動で選ぶ(最後まで行ったら先頭に戻る)
   const autoMy = () => {
     const sels = [...mySels.querySelectorAll("select")];
-    let pos = outPorts.findIndex((p) => p.id === sels[0].value);
+    let pos = pool().findIndex((p) => p.id === sels[0].value);
     const taken = new Set([sels[0].value]);
     for (let i = 1; i < sels.length; i++) {
-      for (let k = 1; k <= outPorts.length; k++) {
-        const p = outPorts[(pos + k) % outPorts.length];
-        if (!taken.has(p.id)) { sels[i].value = p.id; taken.add(p.id); pos = outPorts.indexOf(p); break; }
+      for (let k = 1; k <= pool().length; k++) {
+        const p = pool()[(pos + k) % pool().length];
+        if (!taken.has(p.id)) { sels[i].value = p.id; taken.add(p.id); pos = pool().indexOf(p); break; }
       }
     }
   };
@@ -529,8 +535,8 @@ function connectionSection(card) {
   const buildMy = () => {
     mySels.innerHTML = "";
     for (let i = 0; i < need(); i++) {
-      const sel = h("select", {}, portOpts(outPorts));
-      sel.value = outPorts[Math.min(i, outPorts.length - 1)].id;
+      const sel = h("select", {}, portOpts(pool()));
+      sel.value = pool()[Math.min(i, pool().length - 1)].id;
       sel.addEventListener("change", () => {
         if (i === 0 && need() === 4) autoMy();
         refreshCards();
@@ -571,8 +577,8 @@ function connectionSection(card) {
   };
 
   selMode.addEventListener("change", () => {
-    if (need() === 4 && outPorts.length < 4) {
-      toast("Quad には空いている出力ポートが4つ必要です");
+    if (need() === 4 && pool().length < 4) {
+      toast("Quad には、空いている BNC の出力ポートが4つ必要です");
       selMode.value = "single";
     }
     buildMy();
@@ -799,6 +805,15 @@ window.addEventListener("pointerup", (e) => {
   const tp = t ? t.getAttribute("data-port") : null;
 
   if (d.type === "reconnect") {
+    // 何もない場所(カードにも丸にも重ならない配線図の上)で離したら、その接続を解除する
+    const onEmpty = el && svg.contains(el) && !t && !(el.closest && el.closest("[data-card-id], [data-conn]"));
+    if (onEmpty) {
+      const cn = project.connections.find((x) => x.id === d.connId);
+      const grouped = cn && cn.group;
+      removeConnection(d.connId);
+      toast(grouped ? "接続を解除しました(Quad は4本とも)" : "接続を解除しました");
+      return;
+    }
     // どこにも落とさなかった、またはつかんだ丸自身に戻した場合は何も変えない(うすくした線を戻す)
     if (!tc || !from || (tc.id === d.cardId && tp === d.portId)) {
       draw();
