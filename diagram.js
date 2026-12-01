@@ -159,7 +159,28 @@ function simplifyPoints(pts) {
   return out;
 }
 
+// 直近に描いた配線の折れ線(点の並び)。ドラッグで線を動かすときに使う
+let WIRE_PTS = {};
+let lastRoutePts = {};
+
+// 折れ線がカードの内側を通るか(カードの縁に沿う・ポートから出るだけなら通らない扱い)
+function ptsHitCards(pts, rects) {
+  const E = 1;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const p = pts[k], q = pts[k + 1];
+    const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x), y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
+    for (const r of rects) if (x1 > r.x0 + E && x0 < r.x1 - E && y1 > r.y0 + E && y0 < r.y1 - E) return true;
+  }
+  return false;
+}
+
+function ptsInBounds(pts) {
+  const B = ROUTE_BOUNDS;
+  return pts.every((p) => p.x >= B.x0 && p.x <= B.x1 && p.y >= B.y0 && p.y <= B.y1);
+}
+
 function routeConnections(project, layouts, pointOf) {
+  lastRoutePts = {};
   const out = {};
   const M = ROUTE_MARGIN, B = ROUTE_BOUNDS, EPS = 0.01;
 
@@ -387,6 +408,7 @@ function routeConnections(project, layouts, pointOf) {
       else ntn[cell] = fam;
     });
     const pts = simplifyPoints([{ x: job.a.x, y: job.a.y }].concat(nodes, [{ x: job.b.x, y: job.b.y }]));
+    lastRoutePts[job.id] = pts;
     out[job.id] = roundedPath(pts, 8);
   });
   return out;
@@ -430,12 +452,26 @@ function renderDiagram(svg, project, opts) {
   const gConn = svgEl("g");
   svg.appendChild(gConn);
   const routes = routeConnections(project, layouts, pointOf);
+  const cardRects = project.cards.map((c) => ({ x0: c.x, y0: c.y, x1: c.x + layouts[c.id].w, y1: c.y + layouts[c.id].h }));
+  WIRE_PTS = {};
   project.connections.forEach((cn) => {
     const a = pointOf(cn.from.card, cn.from.port);
     const b = pointOf(cn.to.card, cn.to.port);
     if (!a || !b) return;
     const color = connColor(a.port.type);
-    const d = routes[cn.id] || connGeom(a, b).d; // ルートが見つからないときだけ曲線
+    let d = routes[cn.id] || connGeom(a, b).d; // ルートが見つからないときだけ曲線
+    if (lastRoutePts[cn.id]) WIRE_PTS[cn.id] = lastRoutePts[cn.id];
+    // 手で動かした線: 両端の位置が変わっていなくて、カードにもぶつからないときだけ使う(そうでなければ自動ルート)
+    const m = cn.manual;
+    if (
+      m && m.pts && m.pts.length >= 2 &&
+      Math.abs(m.pts[0].x - a.x) < 0.5 && Math.abs(m.pts[0].y - a.y) < 0.5 &&
+      Math.abs(m.pts[m.pts.length - 1].x - b.x) < 0.5 && Math.abs(m.pts[m.pts.length - 1].y - b.y) < 0.5 &&
+      ptsInBounds(m.pts) && !ptsHitCards(m.pts, cardRects)
+    ) {
+      d = roundedPath(m.pts, 8);
+      WIRE_PTS[cn.id] = m.pts;
+    }
     // 実線のみ(説明タグは付けない)
     gConn.appendChild(svgEl("path", { d: d, fill: "none", stroke: color, "stroke-width": 2.5 }));
     gConn.appendChild(

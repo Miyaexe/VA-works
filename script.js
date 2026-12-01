@@ -615,6 +615,55 @@ function connectionSection(card) {
   return sec;
 }
 
+// ---------- 線をドラッグで動かす ----------
+// つかんだ線分を、縦線なら左右・横線なら上下にずらす。ポートに接するところは短い線を残して折り曲げる。
+function prepareWireDrag(connId, pt) {
+  const src = WIRE_PTS[connId];
+  if (!src || src.length < 2) return null;
+  // いちばん近い線分を探す
+  let k = -1, best = Infinity;
+  for (let i = 0; i < src.length - 1; i++) {
+    const p = src[i], q = src[i + 1];
+    const t = clamp(((pt.x - p.x) * (q.x - p.x) + (pt.y - p.y) * (q.y - p.y)) / (Math.pow(q.x - p.x, 2) + Math.pow(q.y - p.y, 2) || 1), 0, 1);
+    const dist = Math.hypot(pt.x - (p.x + (q.x - p.x) * t), pt.y - (p.y + (q.y - p.y) * t));
+    if (dist < best) { best = dist; k = i; }
+  }
+  const P = src.map((p) => ({ x: p.x, y: p.y }));
+  const S = ROUTE_STUB;
+  const len = (u, v) => Math.abs(u.x - v.x) + Math.abs(u.y - v.y);
+  const unit = (u, v) => ({ x: Math.sign(v.x - u.x), y: Math.sign(v.y - u.y) });
+  if (k === 0) {
+    if (len(P[0], P[1]) < 3 * S) return null;
+    const dir = unit(P[0], P[1]);
+    const s = { x: P[0].x + dir.x * S, y: P[0].y + dir.y * S };
+    P.splice(1, 0, s, { x: s.x, y: s.y });
+    k = 2;
+  }
+  if (k === P.length - 2) {
+    const u = P[k], v = P[k + 1];
+    if (len(u, v) < 2 * S) return null;
+    const dir = unit(u, v);
+    const e = { x: v.x - dir.x * S, y: v.y - dir.y * S };
+    P.splice(k + 1, 0, { x: e.x, y: e.y }, e);
+  }
+  const horiz = Math.abs(P[k].y - P[k + 1].y) < 0.01;
+  return { pts: P, k: k, horiz: horiz };
+}
+
+// ずらした結果の折れ線(おかしければ null)
+function shiftedWire(d, p) {
+  const delta = d.horiz ? p.y - d.start.y : p.x - d.start.x;
+  const P = d.pts.map((q) => ({ x: q.x, y: q.y }));
+  const key = d.horiz ? "y" : "x";
+  const v = snapTo(P[d.k][key] + delta);
+  P[d.k][key] = v;
+  P[d.k + 1][key] = v;
+  const out = simplifyPoints(P);
+  const rects = project.cards.map((c) => { const L = layoutCard(c); return { x0: c.x, y0: c.y, x1: c.x + L.w, y1: c.y + L.h }; });
+  if (!ptsInBounds(out) || ptsHitCards(out, rects)) return null;
+  return out;
+}
+
 // ---------- キャンバス操作(ドラッグ / 接続) ----------
 let drag = null;
 
@@ -667,7 +716,12 @@ svg.addEventListener("pointerdown", (e) => {
 
   const connEl = e.target.closest("[data-conn]");
   if (connEl) {
-    if (confirm("この接続を削除しますか?")) removeConnection(connEl.getAttribute("data-conn"));
+    // 線: ドラッグで動かす。動かさずにクリックだけなら削除の確認
+    const id = connEl.getAttribute("data-conn");
+    const pt = svgPoint(e);
+    const w = prepareWireDrag(id, pt);
+    drag = { type: "wire", connId: id, pts: w ? w.pts : null, k: w ? w.k : 0, horiz: w ? w.horiz : false, start: pt, moved: false, last: null };
+    e.preventDefault();
     return;
   }
 
@@ -759,6 +813,19 @@ svg.addEventListener("pointerdown", (e) => {
 window.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const p = svgPoint(e);
+  if (drag.type === "wire") {
+    if (!drag.pts) return;
+    if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 4) return;
+    drag.moved = true;
+    const out = shiftedWire(drag, p);
+    const cn = project.connections.find((x) => x.id === drag.connId);
+    if (out && cn) {
+      cn.manual = { pts: out };
+      drag.last = out;
+      scheduleDraw();
+    }
+    return;
+  }
   if (drag.type === "card") {
     const c = getCard(drag.id);
     if (!c) return;
@@ -785,10 +852,31 @@ window.addEventListener("pointermove", (e) => {
   }
 });
 
+// 手で動かした線は、右クリックで自動ルートに戻す
+svg.addEventListener("contextmenu", (e) => {
+  const el = e.target.closest("[data-conn]");
+  if (!el) return;
+  e.preventDefault();
+  const cn = project.connections.find((x) => x.id === el.getAttribute("data-conn"));
+  if (cn && cn.manual) {
+    delete cn.manual;
+    markDirty();
+    render();
+    toast("線を自動ルートに戻しました");
+  }
+});
+
 window.addEventListener("pointerup", (e) => {
   if (!drag) return;
   const d = drag;
   drag = null;
+  if (d.type === "wire") {
+    if (d.moved) {
+      markDirty();
+      draw();
+    } else if (confirm("この接続を削除しますか?")) removeConnection(d.connId);
+    return;
+  }
   if (d.type === "card" || d.type === "resize") {
     if (d.moved) {
       markDirty();
