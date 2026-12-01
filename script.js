@@ -499,12 +499,42 @@ function connectionSection(card) {
     return out;
   };
 
+  // ポート1で選んだポートから順に、2〜4番目を自動で選ぶ(最後まで行ったら先頭に戻る)
+  const autoMy = () => {
+    const sels = [...mySels.querySelectorAll("select")];
+    let pos = outPorts.findIndex((p) => p.id === sels[0].value);
+    const taken = new Set([sels[0].value]);
+    for (let i = 1; i < sels.length; i++) {
+      for (let k = 1; k <= outPorts.length; k++) {
+        const p = outPorts[(pos + k) % outPorts.length];
+        if (!taken.has(p.id)) { sels[i].value = p.id; taken.add(p.id); pos = outPorts.indexOf(p); break; }
+      }
+    }
+  };
+  // 接続先も同様に、ポート1の次から順に(出力ポートと同じコネクター種類のものだけ)
+  const autoTargets = (oc, tsels) => {
+    const order = expandPorts(oc.equipment.ports);
+    const mine = myPorts();
+    let pos = order.findIndex((p) => p.id === tsels[0].value);
+    const taken = new Set([tsels[0].value]);
+    for (let i = 1; i < tsels.length; i++) {
+      const okIds = new Set(candidates(oc, mine[i]).map((p) => p.id));
+      for (let k = 1; k <= order.length; k++) {
+        const p = order[(pos + k) % order.length];
+        if (okIds.has(p.id) && !taken.has(p.id)) { tsels[i].value = p.id; taken.add(p.id); pos = order.indexOf(p); break; }
+      }
+    }
+  };
+
   const buildMy = () => {
     mySels.innerHTML = "";
     for (let i = 0; i < need(); i++) {
       const sel = h("select", {}, portOpts(outPorts));
       sel.value = outPorts[Math.min(i, outPorts.length - 1)].id;
-      sel.addEventListener("change", refreshCards);
+      sel.addEventListener("change", () => {
+        if (i === 0 && need() === 4) autoMy();
+        refreshCards();
+      });
       mySels.append(h("label", {}, need() === 4 ? "この機材のポート(出力) " + (i + 1) : "この機材のポート(出力)", sel));
     }
   };
@@ -526,8 +556,10 @@ function connectionSection(card) {
     myPorts().forEach((my, i) => {
       const sel = h("select", {}, portOpts(candidates(oc, my)));
       sel.value = asg[i];
+      if (i === 0 && need() === 4) sel.addEventListener("change", () => autoTargets(oc, [...targets.querySelectorAll("select")]));
       targets.append(h("label", {}, need() === 4 ? "接続先のポート " + (i + 1) : "接続先のポート", sel));
     });
+    if (need() === 4) autoTargets(oc, [...targets.querySelectorAll("select")]);
   };
 
   const refreshCards = () => {
