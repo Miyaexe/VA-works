@@ -272,37 +272,46 @@ function removeConnection(id) {
   render();
 }
 
-// Quad: 1つの出力ポートから、接続先機材の別々のINPUTポート4つへ接続する
-function addQuad(cardA, portIdA, cardB, portIds) {
-  const pa = portOf(cardA, portIdA);
-  if (!pa || !isOutputPort(pa) || isPortUsed(cardA.id, portIdA)) {
-    toast("この機材のポートが選べません");
+// Quad: この機材の出力ポート4つ → 接続先機材の入力ポート4つ(1番目同士、2番目同士…で4本1組)
+function addQuad(cardA, outIds, cardB, inIds) {
+  if (outIds.length !== 4 || new Set(outIds).size !== 4) {
+    toast("Quad は、この機材の出力ポートを重複なく4つ選んでください");
     return false;
   }
-  if (portIds.length !== 4 || new Set(portIds).size !== 4) {
+  if (inIds.length !== 4 || new Set(inIds).size !== 4) {
     toast("Quad は接続先のポートを重複なく4つ選んでください");
     return false;
   }
-  for (const id of portIds) {
-    const pb = portOf(cardB, id);
-    if (!pb || isPortUsed(cardB.id, id) || !canConnect(pa, pb)) {
-      toast("接続先のポートに接続できないものがあります");
+  for (let i = 0; i < 4; i++) {
+    const pa = portOf(cardA, outIds[i]);
+    const pb = portOf(cardB, inIds[i]);
+    if (!pa || !isOutputPort(pa) || isPortUsed(cardA.id, outIds[i])) {
+      toast("この機材のポートが選べません");
+      return false;
+    }
+    if (!pb || isPortUsed(cardB.id, inIds[i]) || !canConnect(pa, pb)) {
+      toast("接続できない組み合わせがあります(コネクターの種類が同じ組にしてください)");
       return false;
     }
   }
   const group = uid();
-  portIds.forEach((id) =>
+  for (let i = 0; i < 4; i++)
     project.connections.push({
       id: uid(),
       mode: "quad",
       group: group,
-      from: { card: cardA.id, port: portIdA },
-      to: { card: cardB.id, port: id },
-    })
-  );
+      from: { card: cardA.id, port: outIds[i] },
+      to: { card: cardB.id, port: inIds[i] },
+    });
   markDirty();
   render();
   return true;
+}
+
+// 付け替えで一緒に動く線。旧形式の Quad(1つの出力ポートを4本で共有)は4本まとめて、通常は1本だけ
+function movingSet(cn, isFrom) {
+  if (!cn.group || !isFrom) return [cn];
+  return project.connections.filter((x) => x.group === cn.group && x.from.card === cn.from.card && x.from.port === cn.from.port);
 }
 
 // ---------- 右パネル(インスペクター) ----------
@@ -428,9 +437,9 @@ function connectionSection(card) {
     const fromCard = getCard(cn.from.card);
     const toCard = getCard(cn.to.card);
     if (!fromCard || !toCard) return;
-    const fp = portOf(fromCard, cn.from.port);
+    const fps = [...new Set(members.map((m) => m.from.port))].map((id) => portOf(fromCard, id)).filter(Boolean);
     const tps = members.map((m) => portOf(toCard, m.to.port)).filter(Boolean);
-    const fromText = fp ? portText(fp) : "?";
+    const fromText = fps.length ? fps.map(portText).join(", ") : "?";
     const toText = tps.map(portText).join(", ");
     const kind = cn.group ? "Quad " : "";
     const text = isFrom
@@ -462,61 +471,95 @@ function connectionSection(card) {
     h("option", { value: "single" }, "Single(1本)"),
     h("option", { value: "quad" }, "Quad(4本)")
   );
-  const selMy = h("select", {}, outPorts.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
+  const mySels = h("div", { class: "conn-form" });
   const selCard = h("select", {});
   const targets = h("div", { class: "conn-form" });
   const note = h("p", { class: "muted" });
   const addBtn = h("button", { class: "primary" }, "接続を追加");
 
   const need = () => (selMode.value === "quad" ? 4 : 1);
-  const myPort = () => outPorts.find((p) => p.id === selMy.value);
-  // 接続先として選べるポート = 同じコネクターの、空いている INPUT(IN/OUT 含む)
-  const candidates = (oc) => {
-    const my = myPort();
-    if (!my) return [];
-    return expandPorts(oc.equipment.ports).filter((p) => !isPortUsed(oc.id, p.id) && canConnect(my, p));
+  const portOpts = (list) => list.map((p) => h("option", { value: p.id }, portText(p)));
+  const myPorts = () => [...mySels.querySelectorAll("select")].map((s) => outPorts.find((p) => p.id === s.value));
+  // 接続先として選べるポート = 選んだ出力と同じコネクターの、空いている INPUT(IN/OUT 含む)
+  const candidates = (oc, my) =>
+    expandPorts(oc.equipment.ports).filter((p) => !isPortUsed(oc.id, p.id) && canConnect(my, p));
+  // 出力ポートごとに、重複しない接続先を割り当てる(できなければ null)
+  const assign = (oc) => {
+    const mine = myPorts();
+    if (mine.length !== need() || mine.some((p) => !p)) return null;
+    if (new Set(mine.map((p) => p.id)).size !== mine.length) return null;
+    const used = new Set();
+    const out = [];
+    for (const my of mine) {
+      const c = candidates(oc, my).find((p) => !used.has(p.id));
+      if (!c) return null;
+      used.add(c.id);
+      out.push(c.id);
+    }
+    return out;
+  };
+
+  const buildMy = () => {
+    mySels.innerHTML = "";
+    for (let i = 0; i < need(); i++) {
+      const sel = h("select", {}, portOpts(outPorts));
+      sel.value = outPorts[Math.min(i, outPorts.length - 1)].id;
+      sel.addEventListener("change", refreshCards);
+      mySels.append(h("label", {}, need() === 4 ? "この機材のポート(出力) " + (i + 1) : "この機材のポート(出力)", sel));
+    }
   };
 
   const refreshTargets = () => {
     targets.innerHTML = "";
     const oc = getCard(selCard.value);
-    if (!oc) {
+    const asg = oc && assign(oc);
+    if (!oc || !asg) {
       note.textContent =
-        "選んだコネクターの INPUT を" + (need() === 4 ? "4つ以上" : "") + "持つ機材が、シートにありません。";
+        need() === 4 && new Set(myPorts().map((p) => p && p.id)).size !== 4
+          ? "出力ポートは重複しないように4つ選んでください。"
+          : "選んだ出力と同じコネクターの空いた INPUT を持つ機材が、シートにありません。";
       addBtn.disabled = true;
       return;
     }
     note.textContent = "";
     addBtn.disabled = false;
-    const cand = candidates(oc);
-    for (let i = 0; i < need(); i++) {
-      const sel = h("select", {}, cand.map((p) => h("option", { value: p.id }, portText(p) + " [" + p.io + "]")));
-      sel.value = cand[i].id;
+    myPorts().forEach((my, i) => {
+      const sel = h("select", {}, portOpts(candidates(oc, my)));
+      sel.value = asg[i];
       targets.append(h("label", {}, need() === 4 ? "接続先のポート " + (i + 1) : "接続先のポート", sel));
-    }
+    });
   };
 
   const refreshCards = () => {
     const prev = selCard.value;
     selCard.innerHTML = "";
-    const list = others.filter((oc) => candidates(oc).length >= need());
-    list.forEach((oc) => selCard.append(h("option", { value: oc.id }, cardName(oc))));
-    if (list.some((oc) => oc.id === prev)) selCard.value = prev;
+    others.filter((oc) => assign(oc)).forEach((oc) => selCard.append(h("option", { value: oc.id }, cardName(oc))));
+    if ([...selCard.options].some((o) => o.value === prev)) selCard.value = prev;
     refreshTargets();
   };
 
-  selMode.addEventListener("change", refreshCards);
-  selMy.addEventListener("change", refreshCards);
+  selMode.addEventListener("change", () => {
+    if (need() === 4 && outPorts.length < 4) {
+      toast("Quad には空いている出力ポートが4つ必要です");
+      selMode.value = "single";
+    }
+    buildMy();
+    refreshCards();
+  });
   selCard.addEventListener("change", refreshTargets);
   addBtn.addEventListener("click", () => {
     const oc = getCard(selCard.value);
     if (!oc) return;
+    const mine = myPorts().map((p) => p && p.id);
     const ids = [...targets.querySelectorAll("select")].map((s) => s.value);
+    if (mine.length !== need() || mine.some((v) => !v)) return toast("この機材の出力ポートを選んでください");
+    if (new Set(mine).size !== mine.length) return toast("この機材の出力ポートは重複しないように選んでください");
     if (ids.length !== need() || ids.some((v) => !v)) return toast("接続先のポートを選んでください");
     if (new Set(ids).size !== ids.length) return toast("接続先のポートは重複しないように選んでください");
-    if (selMode.value === "quad") addQuad(card, selMy.value, oc, ids);
-    else addConnection(card, selMy.value, oc, ids[0]);
+    if (selMode.value === "quad") addQuad(card, mine, oc, ids);
+    else addConnection(card, mine[0], oc, ids[0]);
   });
+  buildMy();
   refreshCards();
 
   sec.append(
@@ -524,7 +567,7 @@ function connectionSection(card) {
       "div",
       { class: "conn-form" },
       h("label", {}, "接続方法", selMode),
-      h("label", {}, "この機材のポート(出力)", selMy),
+      mySels,
       h("label", {}, "接続先の機材", selCard),
       targets,
       note,
@@ -566,7 +609,7 @@ function moveConnectionEnd(connId, cardA, portIdA, cardC, portIdC) {
     toast("コネクターの種類が違います(" + pa.type + " → " + pc.type + ")");
     return false;
   }
-  const members = cn.group && isFrom ? project.connections.filter((x) => x.group === cn.group) : [cn];
+  const members = movingSet(cn, isFrom);
   if (members.some((m) => (isFrom ? m.to.card : m.from.card) === cardC.id)) {
     toast("接続の相手と同じ機材には付け替えできません");
     return false;
@@ -624,7 +667,7 @@ svg.addEventListener("pointerdown", (e) => {
       connId = cn.id;
       // 動かす線をうすくして、つかんでいることを分かりやすくする(Quad の出力側は4本とも)
       const isFrom = cn.from.card === cardId && cn.from.port === portId;
-      const moving = cn.group && isFrom ? project.connections.filter((x) => x.group === cn.group) : [cn];
+      const moving = movingSet(cn, isFrom);
       moving.forEach((m) => {
         const hit = svg.querySelector('[data-conn="' + m.id + '"]');
         if (hit && hit.previousSibling) hit.previousSibling.setAttribute("opacity", "0.25");

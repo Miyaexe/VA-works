@@ -91,7 +91,7 @@ function expandPorts(ports) {
         io: p.io,
         type: p.type,
         kind: p.kind || "",
-        label: ioShort(p.io) + (p.kind ? " " + p.kind : "") + " " + p.type + " " + counters[key],
+        label: (p.kind ? p.kind + " " : "") + ioShort(p.io) + " " + p.type + " " + counters[key],
       });
     }
   });
