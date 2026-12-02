@@ -1544,37 +1544,75 @@ async function exportToFolder(format) {
   return true;
 }
 
-// Google ドライブ: 保存先フォルダのURLと、連携用のURL(Google Apps Script のウェブアプリ。READMEの手順)を貼って使う
-function driveFolderIdFromUrl(url) {
-  const m = String(url || "").match(/\/folders\/([A-Za-z0-9_-]{10,})/) || String(url || "").match(/[?&]id=([A-Za-z0-9_-]{10,})/);
-  return m ? m[1] : "";
-}
-const blobToBase64 = (blob) =>
-  new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] || "");
-    r.onerror = () => reject(new Error("ファイルの変換に失敗しました"));
-    r.readAsDataURL(blob);
+// Google ドライブ(Google のログインで、このアプリが作ったファイルだけに触れる権限)
+let driveToken = null;
+function loadGsi() {
+  if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "https://accounts.google.com/gsi/client";
+    sc.onload = resolve;
+    sc.onerror = () => reject(new Error("Google のログイン部品を読み込めませんでした"));
+    document.head.append(sc);
   });
-
+}
+async function driveAuth() {
+  if (driveToken && driveToken.exp > Date.now() + 30000) return driveToken.value;
+  await loadGsi();
+  return new Promise((resolve, reject) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.GOOGLE_CLIENT_ID,
+      scope: "https://www.googleapis.com/auth/drive.file",
+      callback: (r) => {
+        if (r.error || !r.access_token) return reject(new Error(r.error || "Google ドライブの許可が得られませんでした"));
+        driveToken = { value: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3000) * 1000 };
+        resolve(driveToken.value);
+      },
+      error_callback: (e) => reject(new Error((e && e.type) || "Google ドライブの許可が得られませんでした")),
+    });
+    client.requestAccessToken();
+  });
+}
+async function driveFolderId(token) {
+  const name = "VA-works";
+  const auth = { Authorization: "Bearer " + token };
+  const q = encodeURIComponent("name='" + name + "' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const r = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&fields=files(id)", { headers: auth });
+  if (!r.ok) throw new Error("ドライブのフォルダを確認できませんでした");
+  const j = await r.json();
+  if (j.files && j.files.length) return j.files[0].id;
+  const c = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "application/json" }, auth),
+    body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder" }),
+  });
+  if (!c.ok) throw new Error("ドライブにフォルダを作れませんでした");
+  return (await c.json()).id;
+}
 async function exportToDrive(format) {
-  const folderId = driveFolderIdFromUrl(settings.driveFolderUrl);
-  const hook = (settings.driveScriptUrl || "").trim();
-  if (!folderId || !/^https:\/\/script\.google\.com\//.test(hook)) {
-    toast("設定の「Google ドライブ」に、保存先フォルダのURLと連携用URLを貼ってください");
+  if (!CONFIG.GOOGLE_CLIENT_ID) {
+    toast("Google ドライブを使うには、config.js に GOOGLE_CLIENT_ID の設定が必要です(README参照)");
     return false;
   }
+  const token = await driveAuth();
   const blob = await makeOutputBlob(format);
   const name = outputFileName(format);
-  const res = await fetch(hook, {
+  const parent = await driveFolderId(token);
+  const boundary = "vaworks" + uid();
+  const meta = JSON.stringify({ name, parents: [parent] });
+  const body = new Blob([
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n",
+    "--" + boundary + "\r\nContent-Type: " + blob.type + "\r\n\r\n",
+    blob,
+    "\r\n--" + boundary + "--",
+  ]);
+  const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
     method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" }, // プリフライトを避けるため text/plain で送る
-    body: JSON.stringify({ folderId, name, mimeType: blob.type, data: await blobToBase64(blob) }),
+    headers: { Authorization: "Bearer " + token, "Content-Type": "multipart/related; boundary=" + boundary },
+    body,
   });
-  let j = null;
-  try { j = await res.json(); } catch (e) { /* 下で失敗として扱う */ }
-  if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "ドライブに保存できませんでした(連携用URLの公開設定を確認してください)");
-  toast("Google ドライブに保存しました: " + name);
+  if (!r.ok) throw new Error("アップロードに失敗しました(" + r.status + ")");
+  toast("Google ドライブの「VA-works」フォルダに保存しました: " + name);
   return true;
 }
 
@@ -1594,7 +1632,7 @@ async function exportOutput() {
 // ---------- 設定(このブラウザに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "", driveFolderUrl: "", driveScriptUrl: "" };
+let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "" };
 let autoTimer = null;
 
 function loadSettings() {
@@ -1604,8 +1642,6 @@ function loadSettings() {
     if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
     if (o && ["download", "folder", "drive"].includes(o.exportDest)) settings.exportDest = o.exportDest;
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
-    if (o && typeof o.driveFolderUrl === "string") settings.driveFolderUrl = o.driveFolderUrl;
-    if (o && typeof o.driveScriptUrl === "string") settings.driveScriptUrl = o.driveScriptUrl;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
   }
@@ -1634,14 +1670,6 @@ function updateExportLabel() {
   $("#btn-export").textContent = "出力(" + (settings.exportFormat === "pdf" ? "PDF" : "PNG") + dest + ")";
 }
 
-function updateDriveNote() {
-  const okFolder = !!driveFolderIdFromUrl(settings.driveFolderUrl);
-  const okHook = /^https:\/\/script\.google\.com\//.test((settings.driveScriptUrl || "").trim());
-  $("#drive-note").textContent =
-    (okFolder ? "✓ フォルダURL OK" : "フォルダURLが未入力、または形式が違います") + " / " +
-    (okHook ? "✓ 連携用URL OK" : "連携用URLが未入力、または https://script.google.com/ で始まっていません");
-}
-
 function updateDestUI() {
   document.querySelectorAll('input[name="export-dest"]').forEach((r) => { r.checked = r.value === settings.exportDest; });
   $("#folder-name").textContent = settings.folderName ? "選択中: " + settings.folderName : "フォルダは未選択です";
@@ -1649,9 +1677,10 @@ function updateDestUI() {
   $("#folder-note").textContent = HAS_FOLDER_API
     ? "「フォルダを選ぶ」で、パソコンの保存先(エクスプローラーのフォルダ)を指定します。"
     : "このブラウザではフォルダの指定ができません。Chrome / Edge をお使いください。";
-  $("#drive-folder-url").value = settings.driveFolderUrl;
-  $("#drive-script-url").value = settings.driveScriptUrl;
-  updateDriveNote();
+  $("#drive-note").textContent = CONFIG.GOOGLE_CLIENT_ID
+    ? "初回の出力時に Google のログイン画面が開きます。ドライブの「VA-works」フォルダに自動で保存します。"
+    : "この機能は、サイトの管理者が設定するとご利用いただけます。";
+  document.querySelector('input[name="export-dest"][value="drive"]').disabled = !CONFIG.GOOGLE_CLIENT_ID;
 }
 
 function openSettings() {
@@ -1686,8 +1715,6 @@ document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
   })
 );
 $("#btn-pick-folder").addEventListener("click", pickFolder);
-$("#drive-folder-url").addEventListener("input", (e) => { settings.driveFolderUrl = e.target.value.trim(); storeSettings(); updateDriveNote(); });
-$("#drive-script-url").addEventListener("input", (e) => { settings.driveScriptUrl = e.target.value.trim(); storeSettings(); updateDriveNote(); });
 $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
 

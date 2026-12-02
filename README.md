@@ -80,30 +80,13 @@ git push -u origin main
 - シートに置いたカードは、置いた時点の機材情報のコピーです。ライブラリ側を後から編集しても、既存の配線図は変わりません。
 
 
-## Google ドライブへの出力を使うには(任意)
+## Google ドライブへの出力を使うには(サイト管理者が1回だけ設定)
 
-ブラウザだけではドライブに書き込めないため、自分用の小さな受け口(Google Apps Script)を1つ作ります。
+利用者側の設定は不要です。管理者が下の設定をすると、利用者は設定画面で「Google ドライブ」を選ぶだけで、初回にGoogleのログイン(許可)が開き、以後は自分のドライブの「VA-works」フォルダに自動保存されます。
 
-1. https://script.google.com で新しいプロジェクトを作り、次のコードを貼る
+1. Google Cloud コンソールでプロジェクトを作り、「Google Drive API」を有効にする
+2. 「認証情報」→「OAuth クライアント ID」→ 種類「ウェブ アプリケーション」を作成。「承認済みの JavaScript 生成元」にサイトのURL(例: `https://va-works-sw-ad36.vercel.app`)を入れる
+3. 「OAuth 同意画面」を設定し、スコープは `drive.file` だけにして「本番環境に公開」する(`drive.file` は審査不要。アプリが作ったファイルにしか触れない権限です)
+4. クライアントIDを `config.js` の `GOOGLE_CLIENT_ID` に貼って push する
 
-```js
-function doPost(e) {
-  try {
-    var p = JSON.parse(e.postData.contents);
-    var blob = Utilities.newBlob(Utilities.base64Decode(p.data), p.mimeType, p.name);
-    var f = DriveApp.getFolderById(p.folderId).createFile(blob);
-    return out({ ok: true, name: f.getName(), url: f.getUrl() });
-  } catch (err) {
-    return out({ ok: false, error: String(err) });
-  }
-}
-function out(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}
-```
-
-2. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」。実行ユーザー「自分」、アクセスできるユーザー「全員」でデプロイし、権限を承認する
-3. 表示された「ウェブアプリのURL」(`https://script.google.com/macros/s/.../exec`)をコピー
-4. アプリの「設定」→「出力先」→「Google ドライブ」を選び、**保存先フォルダのURL**(ドライブでフォルダを開いたときのURL)と**連携用URL**(手順3)を貼る
-
-連携用URLは他人に教えないでください(知っている人は、あなたのドライブのフォルダにファイルを置けてしまいます)。
+なお、Google ドライブ for デスクトップを入れている人は、設定の「パソコンのフォルダ」でドライブのフォルダを選んでも保存できます(管理者の設定不要)。

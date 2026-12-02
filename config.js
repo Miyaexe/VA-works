@@ -8,4 +8,8 @@ const CONFIG = {
   // 実際にメールは送られません。登録時にメール形式エラーになる場合だけ変更してください。
   USERNAME_EMAIL_DOMAIN: "gmail.com",
 
+  // Google ドライブへの出力に使う OAuth クライアントID(サイトの管理者が1回だけ設定。利用者の設定は不要)。
+  // 空のままなら、設定画面の「Google ドライブ」は選べません。手順は README を参照。
+  GOOGLE_CLIENT_ID: "",
+
 };
