@@ -1544,6 +1544,8 @@ async function exportToFolder(format) {
   return true;
 }
 
+// Google ドライブへの出力は準備中(true にすると設定画面で選べるようになる)
+const DRIVE_READY = false;
 // Google ドライブ(Google のログインで、このアプリが作ったファイルだけに触れる権限)
 let driveToken = null;
 function loadGsi() {
@@ -1640,7 +1642,7 @@ function loadSettings() {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     if (o && o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
     if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
-    if (o && ["download", "folder", "drive"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+    if (o && ["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
@@ -1666,8 +1668,7 @@ function applyAutoSave() {
 }
 
 function updateExportLabel() {
-  const dest = { download: "", folder: "→フォルダ", drive: "→ドライブ" }[settings.exportDest] || "";
-  $("#btn-export").textContent = "出力(" + (settings.exportFormat === "pdf" ? "PDF" : "PNG") + dest + ")";
+  $("#btn-export").textContent = "出力";
 }
 
 function updateDestUI() {
@@ -1677,10 +1678,8 @@ function updateDestUI() {
   $("#folder-note").textContent = HAS_FOLDER_API
     ? "「フォルダを選ぶ」で、パソコンの保存先(エクスプローラーのフォルダ)を指定します。"
     : "このブラウザではフォルダの指定ができません。Chrome / Edge をお使いください。";
-  $("#drive-note").textContent = CONFIG.GOOGLE_CLIENT_ID
-    ? "初回の出力時に Google のログイン画面が開きます。ドライブの「VA-works」フォルダに自動で保存します。"
-    : "この機能は、サイトの管理者が設定するとご利用いただけます。";
-  document.querySelector('input[name="export-dest"][value="drive"]').disabled = !CONFIG.GOOGLE_CLIENT_ID;
+  $("#drive-note").textContent = "現在準備中です。";
+  document.querySelector('input[name="export-dest"][value="drive"]').disabled = !DRIVE_READY;
 }
 
 function openSettings() {
