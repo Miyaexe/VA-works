@@ -7,4 +7,8 @@ const CONFIG = {
   // ユーザー名ログイン用。ユーザー名から「ユーザー名@このドメイン」という内部用メールを作ります。
   // 実際にメールは送られません。登録時にメール形式エラーになる場合だけ変更してください。
   USERNAME_EMAIL_DOMAIN: "gmail.com",
+
+  // Google ドライブへの出力に使う OAuth クライアントID(任意)。空のままならドライブ出力は使えません。
+  // Google Cloud で「ウェブ アプリケーション」の OAuth クライアントを作り、承認済みの JavaScript 生成元にサイトのURLを入れます。
+  GOOGLE_CLIENT_ID: "",
 };

@@ -1380,7 +1380,8 @@ async function deleteProject(p) {
 }
 
 // ---------- 出力 ----------
-function exportPng() {
+// 配線図を画像(canvas)にする。出力用に、カードの選択表示は外す
+function renderCanvas() {
   selectedCardId = null;
   render();
   const clone = svg.cloneNode(true);
@@ -1389,24 +1390,78 @@ function exportPng() {
   clone.setAttribute("height", ART_H * 2);
   const xml = new XMLSerializer().serializeToString(clone);
   const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
-  const img = new Image();
-  img.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = ART_W * 2;
-    canvas.height = ART_H * 2;
-    canvas.getContext("2d").drawImage(img, 0, 0);
-    URL.revokeObjectURL(url);
-    canvas.toBlob((blob) => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = (project.eventName || "va-works") + "_Ver" + (project.version || 0) + ".png";
-      a.click();
-    }, "image/png");
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = ART_W * 2;
+      canvas.height = ART_H * 2;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      resolve(canvas);
+    };
+    img.onerror = () => reject(new Error("画像の生成に失敗しました"));
+    img.src = url;
+  });
+}
+const canvasBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob(res, type, q));
+
+// A3横の1ページに、配線図(JPEG)を貼ったPDFを作る(ライブラリ不要の最小構成)
+async function buildPdf(canvas) {
+  const jpg = new Uint8Array(await (await canvasBlob(canvas, "image/jpeg", 0.92)).arrayBuffer());
+  const W = 1190.55, H = 841.89;
+  const enc = new TextEncoder();
+  const chunks = [];
+  const offsets = [];
+  let pos = 0;
+  const put = (x) => {
+    const u = typeof x === "string" ? enc.encode(x) : x;
+    chunks.push(u);
+    pos += u.length;
   };
-  img.onerror = () => toast("PNGの書き出しに失敗しました");
-  img.src = url;
+  put("%PDF-1.4\n");
+  const obj = (n, body) => { offsets[n] = pos; put(n + " 0 obj\n" + body + "\nendobj\n"); };
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>");
+  const content = "q " + W + " 0 0 " + H + " 0 0 cm /Im0 Do Q";
+  obj(4, "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream");
+  offsets[5] = pos;
+  put("5 0 obj\n<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
+    " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
+  put(jpg);
+  put("\nendstream\nendobj\n");
+  const xref = pos;
+  let x = "xref\n0 6\n0000000000 65535 f \n";
+  for (let i = 1; i <= 5; i++) x += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  put(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+  return new Blob(chunks, { type: "application/pdf" });
 }
 
+function outputFileName(ext) {
+  const base = (project.eventName || "va-works").replace(/[\\/:*?"<>|]/g, "_");
+  return base + "_Ver" + (project.version || 0) + "." + ext;
+}
+
+async function makeOutputBlob(format) {
+  const canvas = await renderCanvas();
+  return format === "pdf" ? buildPdf(canvas) : canvasBlob(canvas, "image/png");
+}
+
+function downloadBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+}
+
+async function exportPng() {
+  try {
+    downloadBlob(await makeOutputBlob("png"), outputFileName("png"));
+  } catch (e) {
+    toast("PNGの書き出しに失敗しました");
+  }
+}
 function exportPdf() {
   selectedCardId = null;
   render();
@@ -1414,15 +1469,170 @@ function exportPdf() {
 }
 
 // 「出力」ボタン: 設定で選んだ形式で書き出す
-function exportOutput() {
-  if (settings.exportFormat === "pdf") exportPdf();
-  else exportPng();
+// ---------- 出力先(ダウンロード / フォルダ(エクスプローラー) / Google ドライブ) ----------
+let HAS_FOLDER_API = typeof window.showDirectoryPicker === "function";
+
+// 選んだフォルダの記憶(IndexedDB。保存できない環境では毎回選び直し)
+function handleDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open("va-works", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("handles");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
 }
+async function saveFolderHandle(handle) {
+  try {
+    const db = await handleDb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(handle, "dir");
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (e) { /* 記憶できなくても今回は使える */ }
+  folderHandleCache = handle;
+}
+let folderHandleCache = null;
+async function loadFolderHandle() {
+  if (folderHandleCache) return folderHandleCache;
+  try {
+    const db = await handleDb();
+    folderHandleCache = await new Promise((res, rej) => {
+      const q = db.transaction("handles").objectStore("handles").get("dir");
+      q.onsuccess = () => res(q.result || null);
+      q.onerror = () => rej(q.error);
+    });
+  } catch (e) { folderHandleCache = null; }
+  return folderHandleCache;
+}
+
+async function pickFolder() {
+  if (!HAS_FOLDER_API) return toast("このブラウザではフォルダの指定ができません(Chrome / Edge で使えます)");
+  try {
+    const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+    await saveFolderHandle(handle);
+    settings.folderName = handle.name;
+    storeSettings();
+    updateDestUI();
+    toast("出力先のフォルダ「" + handle.name + "」を設定しました");
+  } catch (e) {
+    if (e && e.name !== "AbortError") toast("フォルダを設定できませんでした");
+  }
+}
+
+async function exportToFolder(format) {
+  const handle = await loadFolderHandle();
+  if (!handle) {
+    toast("出力先のフォルダが未設定です。設定画面で選んでください");
+    return false;
+  }
+  // 前回のフォルダへの書き込み許可が切れていたら、ここで確認する
+  let perm = handle.queryPermission ? await handle.queryPermission({ mode: "readwrite" }) : "granted";
+  if (perm !== "granted" && handle.requestPermission) perm = await handle.requestPermission({ mode: "readwrite" });
+  if (perm !== "granted") {
+    toast("フォルダへの書き込みが許可されませんでした");
+    return false;
+  }
+  const blob = await makeOutputBlob(format);
+  const name = outputFileName(format);
+  const fh = await handle.getFileHandle(name, { create: true });
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+  toast("「" + handle.name + "」に保存しました: " + name);
+  return true;
+}
+
+// Google ドライブ(Google のログインで、このアプリが作ったファイルだけに触れる権限)
+let driveToken = null;
+function loadGsi() {
+  if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "https://accounts.google.com/gsi/client";
+    sc.onload = resolve;
+    sc.onerror = () => reject(new Error("Google のログイン部品を読み込めませんでした"));
+    document.head.append(sc);
+  });
+}
+async function driveAuth() {
+  if (driveToken && driveToken.exp > Date.now() + 30000) return driveToken.value;
+  await loadGsi();
+  return new Promise((resolve, reject) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.GOOGLE_CLIENT_ID,
+      scope: "https://www.googleapis.com/auth/drive.file",
+      callback: (r) => {
+        if (r.error || !r.access_token) return reject(new Error(r.error || "Google ドライブの許可が得られませんでした"));
+        driveToken = { value: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3000) * 1000 };
+        resolve(driveToken.value);
+      },
+      error_callback: (e) => reject(new Error((e && e.type) || "Google ドライブの許可が得られませんでした")),
+    });
+    client.requestAccessToken();
+  });
+}
+async function driveFolderId(token) {
+  const name = "VA-works";
+  const auth = { Authorization: "Bearer " + token };
+  const q = encodeURIComponent("name='" + name + "' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const r = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&fields=files(id)", { headers: auth });
+  if (!r.ok) throw new Error("ドライブのフォルダを確認できませんでした");
+  const j = await r.json();
+  if (j.files && j.files.length) return j.files[0].id;
+  const c = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "application/json" }, auth),
+    body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder" }),
+  });
+  if (!c.ok) throw new Error("ドライブにフォルダを作れませんでした");
+  return (await c.json()).id;
+}
+async function exportToDrive(format) {
+  if (!CONFIG.GOOGLE_CLIENT_ID) {
+    toast("Google ドライブを使うには、config.js に GOOGLE_CLIENT_ID の設定が必要です(README参照)");
+    return false;
+  }
+  const token = await driveAuth();
+  const blob = await makeOutputBlob(format);
+  const name = outputFileName(format);
+  const parent = await driveFolderId(token);
+  const boundary = "vaworks" + uid();
+  const meta = JSON.stringify({ name, parents: [parent] });
+  const body = new Blob([
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n",
+    "--" + boundary + "\r\nContent-Type: " + blob.type + "\r\n\r\n",
+    blob,
+    "\r\n--" + boundary + "--",
+  ]);
+  const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "multipart/related; boundary=" + boundary },
+    body,
+  });
+  if (!r.ok) throw new Error("アップロードに失敗しました(" + r.status + ")");
+  toast("Google ドライブの「VA-works」フォルダに保存しました: " + name);
+  return true;
+}
+
+async function exportOutput() {
+  const format = settings.exportFormat;
+  try {
+    if (settings.exportDest === "folder") await exportToFolder(format);
+    else if (settings.exportDest === "drive") await exportToDrive(format);
+    else if (format === "pdf") exportPdf();
+    else await exportPng();
+  } catch (e) {
+    toast("出力に失敗しました: " + (e && e.message ? e.message : e));
+  }
+}
+
 
 // ---------- 設定(このブラウザに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png" };
+let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "" };
 let autoTimer = null;
 
 function loadSettings() {
@@ -1430,6 +1640,8 @@ function loadSettings() {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     if (o && o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
     if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
+    if (o && ["download", "folder", "drive"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+    if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
   }
@@ -1454,10 +1666,24 @@ function applyAutoSave() {
 }
 
 function updateExportLabel() {
-  $("#btn-export").textContent = "出力(" + (settings.exportFormat === "pdf" ? "PDF" : "PNG") + ")";
+  const dest = { download: "", folder: "→フォルダ", drive: "→ドライブ" }[settings.exportDest] || "";
+  $("#btn-export").textContent = "出力(" + (settings.exportFormat === "pdf" ? "PDF" : "PNG") + dest + ")";
+}
+
+function updateDestUI() {
+  document.querySelectorAll('input[name="export-dest"]').forEach((r) => { r.checked = r.value === settings.exportDest; });
+  $("#folder-name").textContent = settings.folderName ? "選択中: " + settings.folderName : "フォルダは未選択です";
+  $("#btn-pick-folder").disabled = !HAS_FOLDER_API;
+  $("#folder-note").textContent = HAS_FOLDER_API
+    ? "「フォルダを選ぶ」で、パソコンの保存先(エクスプローラーのフォルダ)を指定します。"
+    : "このブラウザではフォルダの指定ができません。Chrome / Edge をお使いください。";
+  $("#drive-note").textContent = CONFIG.GOOGLE_CLIENT_ID
+    ? "初回の出力時に Google のログインが開きます。ドライブの「VA-works」フォルダに保存します。"
+    : "未設定です。config.js に GOOGLE_CLIENT_ID を入れると使えます(READMEの手順)。";
 }
 
 function openSettings() {
+  updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
   $("#settings-dialog").showModal();
@@ -1479,6 +1705,15 @@ document.querySelectorAll('input[name="export-format"]').forEach((r) =>
     updateExportLabel();
   })
 );
+document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.exportDest = r.value;
+    storeSettings();
+    updateExportLabel();
+  })
+);
+$("#btn-pick-folder").addEventListener("click", pickFolder);
 $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
 

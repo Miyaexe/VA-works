@@ -182,3 +182,4 @@ dialog small { color: #868e96; }
 .dante-bar button:hover { background: #d0ebff; }
 .dante-bar[hidden] { display: none; }
 .dante-bar button.on { background: #1c7ed6; color: #fff; }
+.dest-row { display: flex; align-items: center; gap: 10px; margin: 4px 0 4px 22px; }
