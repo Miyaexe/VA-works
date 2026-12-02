@@ -1678,11 +1678,22 @@ function updateDestUI() {
   $("#folder-note").textContent = HAS_FOLDER_API
     ? "「フォルダを選ぶ」で、パソコンの保存先(エクスプローラーのフォルダ)を指定します。"
     : "このブラウザではフォルダの指定ができません。Chrome / Edge をお使いください。";
-  $("#drive-note").textContent = "現在準備中です。";
+  $("#drive-note").textContent = "";
   document.querySelector('input[name="export-dest"][value="drive"]').disabled = !DRIVE_READY;
 }
 
+function showSettingsTab(name) {
+  document.querySelectorAll(".set-nav button").forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== name; });
+}
+document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("click", () => showSettingsTab(b.dataset.tab)));
+
 function openSettings() {
+  showSettingsTab("save");
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
