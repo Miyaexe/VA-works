@@ -93,7 +93,10 @@ function expandPorts(ports) {
         io: p.io,
         type: p.type,
         kind: p.kind || "",
-        label: (p.kind ? p.kind + " " : "") + ioShort(p.io) + " " + p.type + " " + counters[key],
+        label:
+          DANTE_KINDS.includes(p.kind) && p.type === "LAN"
+            ? p.kind + (qty > 1 ? " " + n : "") // Dante はカードに「Dante Primary」「Dante Secondary」と表記(コネクターとしては LAN)
+            : (p.kind ? p.kind + " " : "") + ioShort(p.io) + " " + p.type + " " + counters[key],
       });
     }
   });
