@@ -1005,8 +1005,18 @@ function buildCategorySelect(selected) {
 }
 
 // Audio のカテゴリのときだけ、コネクター欄の上に「Dante」ボタンを出す
+// 押すと「Dante」が有効になり、コネクター欄には出さずにカードへ Dante Primary / Secondary を付ける(もう一度押すと外す)
+let danteOn = false;
+const isDantePort = (p) => p.type === "LAN" && DANTE_KINDS.includes(p.kind);
 function updateDanteBar() {
   $("#dante-bar").hidden = groupOf($("#f-category").value) !== "Audio";
+  const b = $("#btn-dante");
+  b.classList.toggle("on", danteOn);
+  b.setAttribute("aria-pressed", danteOn ? "true" : "false");
+  b.textContent = danteOn ? "Dante ✓" : "Dante";
+  $("#dante-note").textContent = danteOn
+    ? "カードに Dante Primary / Dante Secondary が付きます(LAN として接続できます)"
+    : "押すと、カードに Dante Primary / Dante Secondary が付きます";
 }
 
 $("#f-category").addEventListener("change", async (e) => {
@@ -1031,8 +1041,10 @@ function openEquipmentDialog(eq) {
   $("#f-current").value = eq && eq.rated_current != null ? eq.rated_current : "";
   $("#f-power").value = eq && eq.power_w != null ? eq.power_w : "";
   formPorts = eq
-    ? (eq.ports || []).map((p) => ({ io: p.io, kind: p.kind || "", type: p.type, qty: p.qty || 1 }))
+    ? (eq.ports || []).filter((p) => !isDantePort(p)).map((p) => ({ io: p.io, kind: p.kind || "", type: p.type, qty: p.qty || 1 }))
     : [{ io: "INPUT", kind: "", type: "HDMI", qty: 1 }];
+  danteOn = !!(eq && (eq.ports || []).some(isDantePort));
+  updateDanteBar();
   $("#eq-msg").textContent = "";
   renderPortRows();
   $("#eq-dialog").showModal();
@@ -1089,10 +1101,8 @@ $("#btn-add-port").addEventListener("click", () => {
   renderPortRows();
 });
 $("#btn-dante").addEventListener("click", () => {
-  const add = DANTE_KINDS.filter((k) => !formPorts.some((p) => p.kind === k && p.type === "LAN"));
-  if (!add.length) return toast("Dante Primary / Secondary はすでに追加されています");
-  add.forEach((k) => formPorts.push({ io: "IN/OUT", kind: k, type: "LAN", qty: 1 }));
-  renderPortRows();
+  danteOn = !danteOn;
+  updateDanteBar();
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
 
@@ -1105,12 +1115,15 @@ $("#eq-form").addEventListener("submit", async (e) => {
     rated_voltage: numOrNull($("#f-voltage").value),
     rated_current: numOrNull($("#f-current").value),
     power_w: numOrNull($("#f-power").value),
-    ports: formPorts.map((p) => ({
-      io: p.io,
-      kind: p.kind || "",
-      type: p.type,
-      qty: Math.max(1, parseInt(p.qty, 10) || 1),
-    })),
+    ports: formPorts
+      .map((p) => ({
+        io: p.io,
+        kind: p.kind || "",
+        type: p.type,
+        qty: Math.max(1, parseInt(p.qty, 10) || 1),
+      }))
+      // Dante は登録欄には出さず、保存時に Primary / Secondary をカード用のポートとして付ける(Audio のときだけ)
+      .concat(danteOn && groupOf($("#f-category").value) === "Audio" ? DANTE_KINDS.map((k) => ({ io: "IN/OUT", kind: k, type: "LAN", qty: 1 })) : []),
   };
   if (!payload.name) {
     $("#eq-msg").textContent = "製品名を入力してください";

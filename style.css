@@ -181,3 +181,4 @@ dialog small { color: #868e96; }
 .dante-bar button { background: #e7f5ff; border: 1px solid #1c7ed6; color: #1864ab; font-weight: bold; border-radius: 6px; padding: 5px 16px; cursor: pointer; }
 .dante-bar button:hover { background: #d0ebff; }
 .dante-bar[hidden] { display: none; }
+.dante-bar button.on { background: #1c7ed6; color: #fff; }
