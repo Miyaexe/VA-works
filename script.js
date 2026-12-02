@@ -1001,11 +1001,17 @@ function buildCategorySelect(selected) {
   sel.append(h("option", { value: NEW_VAL }, "＋ NewCategory"));
   sel.value = CATEGORIES.includes(cur) ? cur : CATEGORIES[0];
   sel.dataset.prev = sel.value;
+  updateDanteBar();
+}
+
+// Audio のカテゴリのときだけ、コネクター欄の上に「Dante」ボタンを出す
+function updateDanteBar() {
+  $("#dante-bar").hidden = groupOf($("#f-category").value) !== "Audio";
 }
 
 $("#f-category").addEventListener("change", async (e) => {
   const sel = e.target;
-  if (sel.value !== NEW_VAL) { sel.dataset.prev = sel.value; return; }
+  if (sel.value !== NEW_VAL) { sel.dataset.prev = sel.value; updateDanteBar(); return; }
   const v = await addOption("category", "新しいカテゴリー", CATEGORIES, {
     label: "大枠", options: CATEGORY_GROUPS.map((g) => ({ value: g.name, label: g.name })),
   });
@@ -1080,6 +1086,12 @@ $("#f-voltage").addEventListener("input", updatePowerFromVA);
 $("#f-current").addEventListener("input", updatePowerFromVA);
 $("#btn-add-port").addEventListener("click", () => {
   formPorts.push({ io: "INPUT", kind: "", type: "HDMI", qty: 1 });
+  renderPortRows();
+});
+$("#btn-dante").addEventListener("click", () => {
+  const add = DANTE_KINDS.filter((k) => !formPorts.some((p) => p.kind === k && p.type === "LAN"));
+  if (!add.length) return toast("Dante Primary / Secondary はすでに追加されています");
+  add.forEach((k) => formPorts.push({ io: "IN/OUT", kind: k, type: "LAN", qty: 1 }));
   renderPortRows();
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());

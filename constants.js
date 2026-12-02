@@ -30,8 +30,10 @@ function isAudioCategory(c) {
 
 // コネクターの種類(詳細規格は選ばない)
 const CONNECTOR_TYPES = ["BNC", "HDMI", "XLR", "NL4", "LAN"];
+// 機材登録の「Dante」ボタンで追加する(コネクター種類は LAN、種別が Dante Primary / Secondary)
+const DANTE_KINDS = ["Dante Primary", "Dante Secondary"];
 const IO_OPTIONS = ["INPUT", "OUTPUT", "IN/OUT"];
-const KIND_OPTIONS = ["Loop", "AUX", "Mix"]; // 種別(未選択も可)
+const KIND_OPTIONS = ["Loop", "AUX", "Mix"].concat(DANTE_KINDS); // 種別(未選択も可)
 // 向き(in=入力側 / out=出力側 / both=どちらも)。追加した選択肢は追加時に向きを決める
 const IO_DIRS = { INPUT: "in", OUTPUT: "out", "IN/OUT": "both" };
 function ioDir(io) { return IO_DIRS[io] || "out"; }

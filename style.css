@@ -176,3 +176,8 @@ dialog small { color: #868e96; }
   .canvas-wrap, .canvas-scroll { display: block; overflow: visible; padding: 0; background: #fff; }
   #artboard { width: 420mm !important; height: 297mm !important; margin: 0; box-shadow: none; }
 }
+
+.dante-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.dante-bar button { background: #e7f5ff; border: 1px solid #1c7ed6; color: #1864ab; font-weight: bold; border-radius: 6px; padding: 5px 16px; cursor: pointer; }
+.dante-bar button:hover { background: #d0ebff; }
+.dante-bar[hidden] { display: none; }
