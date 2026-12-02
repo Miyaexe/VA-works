@@ -82,9 +82,28 @@ git push -u origin main
 
 ## Google ドライブへの出力を使うには(任意)
 
-1. Google Cloud コンソールでプロジェクトを作り、「Google Drive API」を有効にする
-2. 「認証情報」→「OAuth クライアント ID」→ 種類「ウェブ アプリケーション」を作成。「承認済みの JavaScript 生成元」にサイトのURL(例: `https://va-works-sw-ad36.vercel.app`)を入れる
-3. OAuth 同意画面を設定する(スコープは `drive.file` のみ。公開前はテストユーザーに自分を追加)
-4. 作ったクライアントIDを `config.js` の `GOOGLE_CLIENT_ID` に貼って push する
+ブラウザだけではドライブに書き込めないため、自分用の小さな受け口(Google Apps Script)を1つ作ります。
 
-保存先はドライブの「VA-works」フォルダ(なければ自動作成)です。このアプリが作ったファイルにしか触れない権限です。
+1. https://script.google.com で新しいプロジェクトを作り、次のコードを貼る
+
+```js
+function doPost(e) {
+  try {
+    var p = JSON.parse(e.postData.contents);
+    var blob = Utilities.newBlob(Utilities.base64Decode(p.data), p.mimeType, p.name);
+    var f = DriveApp.getFolderById(p.folderId).createFile(blob);
+    return out({ ok: true, name: f.getName(), url: f.getUrl() });
+  } catch (err) {
+    return out({ ok: false, error: String(err) });
+  }
+}
+function out(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+```
+
+2. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」。実行ユーザー「自分」、アクセスできるユーザー「全員」でデプロイし、権限を承認する
+3. 表示された「ウェブアプリのURL」(`https://script.google.com/macros/s/.../exec`)をコピー
+4. アプリの「設定」→「出力先」→「Google ドライブ」を選び、**保存先フォルダのURL**(ドライブでフォルダを開いたときのURL)と**連携用URL**(手順3)を貼る
+
+連携用URLは他人に教えないでください(知っている人は、あなたのドライブのフォルダにファイルを置けてしまいます)。
