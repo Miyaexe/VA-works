@@ -63,6 +63,7 @@ input, select {
   min-height: 0;
   display: grid;
   grid-template-columns: 290px 1fr 330px;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .panel {
@@ -98,14 +99,14 @@ input[type="radio"] { width: auto; margin: 0; }
 .empty, .muted { color: #868e96; font-size: 13px; }
 
 /* ---- キャンバス ---- */
-.canvas-wrap { display: flex; flex-direction: column; min-width: 0; }
+.canvas-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .canvas-tools {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   background: #f8f9fa; border-bottom: 1px solid #dee2e6; flex-wrap: wrap;
 }
 .total { font-weight: 700; margin-left: 12px; }
 .hint { color: #868e96; font-size: 12px; margin-left: auto; }
-.canvas-scroll { flex: 1; overflow: auto; padding: 20px; }
+.canvas-scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
 #artboard {
   display: block;
   margin: 0 auto;
@@ -217,3 +218,4 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 #save-dialog { width: 380px; max-width: 92vw; }
 #save-note { width: 100%; }
 .hist-note { color: #495057; }
+.canvas-scroll.panning, .canvas-scroll.panning * { cursor: grabbing !important; }

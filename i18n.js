@@ -11,6 +11,8 @@ const I18N_EXACT = {
   "画面に合わせる": "Fit to screen",
   "丸をドラッグして接続(接続済みの丸は接続先を付け替え) / 選択中のカードは右下をドラッグでサイズ変更 / 線をドラッグで移動・右クリックで削除":
     "Drag a circle to connect (drag a connected circle to re-route) / drag the bottom-right corner of the selected card to resize / drag a wire to move it, right-click to delete",
+  "丸をドラッグして接続(接続済みの丸は接続先を付け替え) / 選択中のカードは右下をドラッグでサイズ変更 / ホイール押し込みドラッグでシート移動 / Ctrl+スクロールで拡大縮小":
+    "Drag a circle to connect (drag a connected circle to re-route) / drag the bottom-right corner of the selected card to resize / middle-button drag to pan the sheet / Ctrl+scroll to zoom",
   "丸をドラッグして接続(接続済みの丸は接続先を付け替え) / 選択中のカードは右下をドラッグでサイズ変更 / 線をクリックで削除":
     "Drag a circle to connect (drag a connected circle to re-route) / drag the bottom-right corner of the selected card to resize / click a wire to delete",
   "ログイン": "Log in", "新規登録": "Sign up", "半角英数字・_・- の3〜20文字": "3–20 chars: letters, digits, _ and -",

@@ -1849,6 +1849,45 @@ $("#btn-new").addEventListener("click", () => {
   $("#author").value = project.author;
   render();
 });
+// ホイール押し込みのドラッグでシートを動かす / Ctrl+スクロールで拡大縮小(カーソル位置を中心に)
+{
+  const scroller = $("#canvas-scroll");
+  let pan = null;
+  scroller.addEventListener("pointerdown", (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    pan = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
+    scroller.setPointerCapture(e.pointerId);
+    scroller.classList.add("panning");
+  });
+  scroller.addEventListener("pointermove", (e) => {
+    if (!pan) return;
+    scroller.scrollLeft = pan.left - (e.clientX - pan.x);
+    scroller.scrollTop = pan.top - (e.clientY - pan.y);
+  });
+  const endPan = () => { pan = null; scroller.classList.remove("panning"); };
+  scroller.addEventListener("pointerup", endPan);
+  scroller.addEventListener("pointercancel", endPan);
+  scroller.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }); // 自動スクロールの表示を出さない
+  scroller.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+  scroller.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) return; // 普通のスクロールはそのまま
+      e.preventDefault();
+      const before = svg.getBoundingClientRect();
+      const sx = (e.clientX - before.left) / zoom; // カーソルの下にあるシート上の位置
+      const sy = (e.clientY - before.top) / zoom;
+      zoom = clamp(zoom * Math.exp(-e.deltaY * 0.0015), 0.3, 2);
+      draw();
+      const after = svg.getBoundingClientRect();
+      scroller.scrollLeft += after.left + sx * zoom - e.clientX;
+      scroller.scrollTop += after.top + sy * zoom - e.clientY;
+    },
+    { passive: false }
+  );
+}
+
 $("#zoom-in").addEventListener("click", () => { zoom = clamp(zoom + 0.1, 0.3, 2); draw(); });
 $("#zoom-out").addEventListener("click", () => { zoom = clamp(zoom - 0.1, 0.3, 2); draw(); });
 $("#zoom-fit").addEventListener("click", fitZoom);
