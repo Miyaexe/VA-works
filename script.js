@@ -1147,6 +1147,11 @@ function toEmail(name) {
   return name.toLowerCase() + "@" + CONFIG.USERNAME_EMAIL_DOMAIN;
 }
 
+async function findUsername(name) {
+  const { data } = await sb.from("usernames").select("*").eq("username", name.toLowerCase());
+  return data && data[0] ? data[0] : null;
+}
+
 function displayName() {
   if (!user) return "";
   return (user.user_metadata && user.user_metadata.username) || (user.email || "").split("@")[0];
@@ -1180,12 +1185,17 @@ $("#auth-form").addEventListener("submit", async (e) => {
   if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return msg("ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字小文字は区別されません)");
   if (pw.length < 6) return msg("パスワードは6文字以上にしてください");
 
+  const row = await findUsername(name);
   if (authMode === "register") {
+    if (row) return msg("このユーザー名はすでに使われています"); // 変更前の古い名前も予約されたまま
     const { data, error } = await sb.auth.signUp({ email: toEmail(name), password: pw, options: { data: { username: name } } });
     if (error) return msg(/registered|already|exists/i.test(error.message) ? "このユーザー名はすでに使われています" : error.message);
     if (!data.session) return msg("登録は完了しましたが、Supabaseの「Confirm email」がオンのためログインできません。READMEの手順2を確認してください");
+    await sb.from("usernames").insert({ username: name.toLowerCase(), display: name, email: toEmail(name), user_id: data.session.user.id });
   } else {
-    const { error } = await sb.auth.signInWithPassword({ email: toEmail(name), password: pw });
+    // 変更後のユーザー名は usernames の表から内部メールを引く。表にない古いアカウントは従来どおり
+    if (row && !row.active) return msg("ユーザー名またはパスワードが違います");
+    const { error } = await sb.auth.signInWithPassword({ email: row ? row.email : toEmail(name), password: pw });
     if (error) return msg("ユーザー名またはパスワードが違います");
   }
   $("#auth-dialog").close();
@@ -1634,7 +1644,7 @@ async function exportOutput() {
 // ---------- 設定(このブラウザに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "" };
+let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "", lang: "ja" };
 let autoTimer = null;
 
 function loadSettings() {
@@ -1644,6 +1654,7 @@ function loadSettings() {
     if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
     if (o && ["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
+    if (o && (o.lang === "ja" || o.lang === "en")) settings.lang = o.lang;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
   }
@@ -1682,6 +1693,79 @@ function updateDestUI() {
   document.querySelector('input[name="export-dest"][value="drive"]').disabled = !DRIVE_READY;
 }
 
+// ---------- アカウント(ユーザー名・パスワード・言語) ----------
+function updateAccountUI() {
+  $("#acct-out").hidden = !!user;
+  $("#acct-in").hidden = !user;
+  $("#acct-cur").textContent = displayName();
+  document.querySelectorAll('input[name="lang"]').forEach((r) => { r.checked = r.value === settings.lang; });
+}
+const acctMsg = (id, text, ok) => {
+  const el = $(id);
+  el.textContent = text || "";
+  el.classList.toggle("ok", !!ok);
+};
+
+$("#acct-name-btn").addEventListener("click", async () => {
+  acctMsg("#acct-name-msg", "");
+  const name = $("#acct-newname").value.trim();
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return acctMsg("#acct-name-msg", "ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字小文字は区別されません)");
+  if (name === displayName()) return acctMsg("#acct-name-msg", "現在のユーザー名と同じです");
+  const mine = await sb.from("usernames").select("*").eq("user_id", user.id);
+  const rows = mine.data || [];
+  // 大文字小文字だけの変更は、同じ名前の表示だけ更新する
+  const same = rows.find((r) => r.username === name.toLowerCase());
+  if (!same) {
+    const taken = await findUsername(name);
+    if (taken) return acctMsg("#acct-name-msg", "このユーザー名はすでに使われています");
+    const ins = await sb.from("usernames").insert({ username: name.toLowerCase(), display: name, email: user.email, user_id: user.id });
+    if (ins.error) return acctMsg("#acct-name-msg", /duplicate|unique|already/i.test(ins.error.message) ? "このユーザー名はすでに使われています" : "ユーザー名を変更できませんでした");
+    // 古い名前ではログインできなくなる(名前は予約されたまま)。表にない古いアカウントは、いまの名前を無効な行として残す
+    const old = displayName().toLowerCase();
+    const oldRow = rows.find((r) => r.username === old);
+    if (oldRow) await sb.from("usernames").update({ active: false }).eq("username", old);
+    else await sb.from("usernames").insert({ username: old, display: displayName(), email: user.email, user_id: user.id, active: false });
+  } else if (same.display !== name) {
+    await sb.from("usernames").update({ display: name }).eq("username", same.username);
+  }
+  const up = await sb.auth.updateUser({ data: { username: name } });
+  if (up.error) return acctMsg("#acct-name-msg", "ユーザー名を変更できませんでした");
+  if (up.data && up.data.user) user = up.data.user;
+  else user = Object.assign({}, user, { user_metadata: Object.assign({}, user.user_metadata, { username: name }) });
+  $("#acct-newname").value = "";
+  updateUserUI();
+  updateAccountUI();
+  acctMsg("#acct-name-msg", "ユーザー名を変更しました", true);
+  toast("ユーザー名を変更しました");
+});
+
+$("#acct-pw-btn").addEventListener("click", async () => {
+  acctMsg("#acct-pw-msg", "");
+  const cur = $("#acct-pw-cur").value, n1 = $("#acct-pw-new").value, n2 = $("#acct-pw-new2").value;
+  if (n1.length < 6) return acctMsg("#acct-pw-msg", "パスワードは6文字以上にしてください");
+  if (n1 !== n2) return acctMsg("#acct-pw-msg", "新しいパスワードが一致しません");
+  // 本人確認として、現在のパスワードで入り直してから変更する
+  const chk = await sb.auth.signInWithPassword({ email: user.email, password: cur });
+  if (chk.error) return acctMsg("#acct-pw-msg", "現在のパスワードが違います");
+  const up = await sb.auth.updateUser({ password: n1 });
+  if (up.error) return acctMsg("#acct-pw-msg", "パスワードを変更できませんでした");
+  ["#acct-pw-cur", "#acct-pw-new", "#acct-pw-new2"].forEach((id) => { $(id).value = ""; });
+  acctMsg("#acct-pw-msg", "パスワードを変更しました", true);
+  toast("パスワードを変更しました");
+});
+
+document.querySelectorAll('input[name="lang"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.lang = r.value;
+    storeSettings();
+    setLanguage(settings.lang);
+    render();
+    renderLibrary();
+    updateUserUI();
+  })
+);
+
 function showSettingsTab(name) {
   document.querySelectorAll(".set-nav button").forEach((b) => {
     const on = b.dataset.tab === name;
@@ -1693,7 +1777,10 @@ function showSettingsTab(name) {
 document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("click", () => showSettingsTab(b.dataset.tab)));
 
 function openSettings() {
-  showSettingsTab("save");
+  showSettingsTab("account");
+  acctMsg("#acct-name-msg", "");
+  acctMsg("#acct-pw-msg", "");
+  updateAccountUI();
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
@@ -1764,6 +1851,8 @@ async function init() {
   buildGroupTabs();
   rebuildCategoryFilter();
   loadSettings();
+  i18nStart();
+  setLanguage(settings.lang);
   applyAutoSave();
   updateExportLabel();
   RESOLUTIONS.forEach((r) => $("#res-list").append(h("option", { value: r })));

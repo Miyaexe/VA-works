@@ -208,3 +208,9 @@ dialog.settings[open] { display: flex; flex-direction: column; }
   .set-body { flex-direction: column; }
   .set-nav { width: auto; flex-direction: row; border-right: 0; border-bottom: 1px solid #e9ecef; }
 }
+.field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 13px; }
+.field input { max-width: 320px; }
+.acct-line { margin: 0 0 6px; }
+.acct-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.acct-actions .msg { font-size: 12px; }
+.msg.ok { color: #2b8a3e; }

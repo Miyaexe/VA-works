@@ -90,3 +90,24 @@ create policy "custom_options_insert_auth" on public.custom_options for insert t
 revoke all on public.custom_options from anon, authenticated;
 grant select on public.custom_options to anon, authenticated;
 grant insert on public.custom_options to authenticated;
+
+-- ⑤ ユーザー名の表(ログイン時にユーザー名から内部メールを引く。ユーザー名の変更に使う)
+create table if not exists public.usernames (
+  username text primary key check (username ~ '^[a-z0-9_-]{3,20}$'),
+  display text not null,
+  email text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists usernames_user_id_idx on public.usernames(user_id);
+alter table public.usernames enable row level security;
+drop policy if exists "usernames_select_all" on public.usernames;
+create policy "usernames_select_all" on public.usernames for select using (true);
+drop policy if exists "usernames_insert_own" on public.usernames;
+create policy "usernames_insert_own" on public.usernames for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "usernames_update_own" on public.usernames;
+create policy "usernames_update_own" on public.usernames for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.usernames from anon, authenticated;
+grant select on public.usernames to anon, authenticated;
+grant insert, update on public.usernames to authenticated;
