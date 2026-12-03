@@ -111,3 +111,6 @@ create policy "usernames_update_own" on public.usernames for update to authentic
 revoke all on public.usernames from anon, authenticated;
 grant select on public.usernames to anon, authenticated;
 grant insert, update on public.usernames to authenticated;
+
+-- ⑥ 保存時のメモ(30字まで)
+alter table public.project_versions add column if not exists note text not null default '' check (char_length(note) <= 30);

@@ -1262,9 +1262,11 @@ async function saveProject(opts) {
       if (!data || !data.length) return toast("このプロジェクトを更新できません。「新規」から作り直してください");
     }
 
-    const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, data: payload });
+    const note = $("#save-note").value.trim().slice(0, 30);
+    const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, note, data: payload });
     if (e2) toast("履歴の保存に失敗しました: " + e2.message);
     else toast(auto ? "自動保存しました(Ver." + nextVersion + ")" : "Ver." + nextVersion + " を保存しました");
+    if (!e2) $("#save-note").value = ""; // メモは保存した版に付けて、入力欄は空に戻す
     project.version = nextVersion;
     dirty = false;
     draw();
@@ -1347,7 +1349,7 @@ async function toggleHistory(p, hist) {
   }
   hist.hidden = false;
   hist.textContent = "読み込み中...";
-  const { data, error } = await sb.from("project_versions").select("id,version,created_at").eq("project_id", p.id).order("version", { ascending: false });
+  const { data, error } = await sb.from("project_versions").select("id,version,created_at,note").eq("project_id", p.id).order("version", { ascending: false });
   if (error) {
     hist.textContent = error.message;
     return;
@@ -1358,7 +1360,7 @@ async function toggleHistory(p, hist) {
       h(
         "div",
         { class: "hist-row" },
-        h("span", {}, "Ver." + v.version + " ・ " + fmtDate(v.created_at)),
+        h("span", {}, "Ver." + v.version + " ・ " + fmtDate(v.created_at), v.note ? h("span", { class: "hist-note" }, " 📝 " + v.note) : ""),
         h("button", { class: "mini", onClick: () => loadVersion(p, v) }, "この版を読み込む")
       )
     )
