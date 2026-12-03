@@ -1262,11 +1262,10 @@ async function saveProject(opts) {
       if (!data || !data.length) return toast("このプロジェクトを更新できません。「新規」から作り直してください");
     }
 
-    const note = $("#save-note").value.trim().slice(0, 30);
+    const note = String((opts && opts.note) || "").trim().slice(0, 30);
     const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, note, data: payload });
     if (e2) toast("履歴の保存に失敗しました: " + e2.message);
     else toast(auto ? "自動保存しました(Ver." + nextVersion + ")" : "Ver." + nextVersion + " を保存しました");
-    if (!e2) $("#save-note").value = ""; // メモは保存した版に付けて、入力欄は空に戻す
     project.version = nextVersion;
     dirty = false;
     draw();
@@ -1823,7 +1822,20 @@ $("#author").addEventListener("input", (e) => { project.author = e.target.value;
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
-$("#btn-save").addEventListener("click", () => saveProject());
+// 保存ボタン: メモ入力欄(30字まで)を出してから保存する
+$("#btn-save").addEventListener("click", () => {
+  if (!requireLogin()) return;
+  $("#save-note").value = "";
+  $("#save-dialog").showModal();
+  $("#save-note").focus();
+});
+$("#save-cancel").addEventListener("click", () => $("#save-dialog").close());
+$("#save-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const note = $("#save-note").value;
+  $("#save-dialog").close();
+  saveProject({ note });
+});
 $("#btn-projects").addEventListener("click", openProjects);
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
 $("#btn-export").addEventListener("click", exportOutput);

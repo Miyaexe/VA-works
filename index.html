@@ -23,7 +23,6 @@
     <div class="actions">
       <button id="btn-new" type="button">新規</button>
       <button id="btn-projects" type="button">開く</button>
-      <input id="save-note" type="text" maxlength="30" placeholder="保存メモ(30字まで)" aria-label="保存メモ">
       <button id="btn-save" type="button" class="primary">保存</button>
       <button id="btn-export" type="button">出力</button>
       <button id="btn-settings" type="button">設定</button>
@@ -110,6 +109,19 @@
       <div class="dialog-actions">
         <button type="button" id="eq-cancel">キャンセル</button>
         <button type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 保存時のメモ -->
+  <dialog id="save-dialog">
+    <form id="save-form" method="dialog">
+      <h2>保存</h2>
+      <label>メモ(任意・30字まで) <input id="save-note" type="text" maxlength="30" placeholder="例: 配線を修正した" autocomplete="off"></label>
+      <p class="muted">メモは、この保存の版に付きます。「開く」→「履歴」で見られます。</p>
+      <div class="dialog-actions">
+        <button type="button" id="save-cancel">キャンセル</button>
+        <button type="submit" id="save-ok" class="primary">保存</button>
       </div>
     </form>
   </dialog>

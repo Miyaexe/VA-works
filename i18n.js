@@ -2,7 +2,8 @@
 // 文字列は DOM(画面)に出た時点で置き換えるので、メッセージ・確認ダイアログ・配線図の文字・出力画像も同じ仕組みで切り替わる。
 const I18N_EXACT = {
   "VA-works 配線図作成": "VA-works Wiring Diagram",
-  "保存メモ(30字まで)": "Save note (max 30 chars)", "保存メモ": "Save note",
+  "メモ(任意・30字まで)": "Note (optional, max 30 chars)", "例: 配線を修正した": "e.g. Fixed wiring",
+  "メモは、この保存の版に付きます。「開く」→「履歴」で見られます。": "The note is attached to this saved version. See it under Open → History.",
   "イベント名": "Event name", "作成者": "Author", "● 未保存の変更": "● Unsaved changes",
   "新規": "New", "開く": "Open", "保存": "Save", "出力": "Export", "設定": "Settings",
   "機材ライブラリ": "Equipment library", "＋ 機材登録": "+ Add equipment",

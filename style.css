@@ -214,5 +214,6 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 .acct-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .acct-actions .msg { font-size: 12px; }
 .msg.ok { color: #2b8a3e; }
-#save-note { width: 170px; }
+#save-dialog { width: 380px; max-width: 92vw; }
+#save-note { width: 100%; }
 .hist-note { color: #495057; }
