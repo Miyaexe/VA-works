@@ -24,6 +24,7 @@
       <button id="btn-new" type="button">新規</button>
       <button id="btn-projects" type="button">開く</button>
       <button id="btn-save" type="button" class="primary">保存</button>
+      <button id="btn-save-file" type="button" title="パソコンに .vawk ファイルとして保存">ファイル保存</button>
       <button id="btn-export" type="button">出力</button>
       <button id="btn-settings" type="button">設定</button>
       <span id="user-area"></span>
@@ -153,7 +154,13 @@
 
   <!-- プロジェクト一覧 -->
   <dialog id="projects-dialog" class="wide">
-    <h2>保存したプロジェクト</h2>
+    <h2>開く</h2>
+    <section class="open-file">
+      <button type="button" id="btn-open-file" class="primary">パソコンのファイルから開く(.vawk)</button>
+      <input type="file" id="vawk-input" accept=".vawk" hidden>
+      <p class="muted">「ファイル保存」で作った .vawk ファイルを、エクスプローラーから選んで開きます。</p>
+    </section>
+    <h3>クラウドに保存したプロジェクト</h3>
     <div id="projects-list"></div>
     <div class="dialog-actions">
       <button type="button" id="projects-close">閉じる</button>

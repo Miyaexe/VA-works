@@ -1324,10 +1324,17 @@ function applyProjectData(row, version) {
 }
 
 async function openProjects() {
-  if (!requireLogin()) return;
   const dlg = $("#projects-dialog");
   dlg.showModal();
   const box = $("#projects-list");
+  if (!sb || !user) {
+    box.textContent = "";
+    box.append(
+      h("p", { class: "muted" }, "ログインすると、クラウドに保存したプロジェクトも開けます。"),
+      h("button", { type: "button", onClick: () => { dlg.close(); openAuth(); } }, "ログイン")
+    );
+    return;
+  }
   box.textContent = "読み込み中...";
   const { data, error } = await sb.from("projects").select("id,event_name,author,version,updated_at").order("updated_at", { ascending: false });
   if (error) {
@@ -2107,3 +2114,73 @@ window.addEventListener("keydown", async (e) => {
     location.reload();
   }
 });
+
+// ---------- .vawk ファイル(パソコンに保存 / エクスプローラーから開く) ----------
+const VAWK_APP = "VA-works";
+
+function projectToVawk() {
+  return JSON.stringify({
+    app: VAWK_APP,
+    format: 1,
+    eventName: project.eventName || "",
+    author: project.author || "",
+    version: project.version || 0,
+    savedAt: new Date().toISOString(),
+    cards: project.cards,
+    connections: project.connections,
+  }, null, 1);
+}
+
+async function saveVawkFile() {
+  const name = outputFileName("vawk");
+  const blob = new Blob([projectToVawk()], { type: "application/octet-stream" });
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
+      const w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+      toast("「" + fh.name + "」に保存しました");
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // 保存先の選択をやめた
+      /* 使えなければ、ダウンロードで保存する */
+    }
+  }
+  downloadBlob(blob, name);
+  toast("「" + name + "」をダウンロードしました");
+}
+
+async function openVawkFile(file) {
+  let o;
+  try {
+    o = JSON.parse(await file.text());
+  } catch (e) {
+    return toast("ファイルを読み込めませんでした(.vawk ファイルではありません)");
+  }
+  if (!o || o.app !== VAWK_APP || !Array.isArray(o.cards) || !Array.isArray(o.connections)) {
+    return toast("ファイルを読み込めませんでした(.vawk ファイルではありません)");
+  }
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
+  project = {
+    id: null, // クラウドとは別の、新しいプロジェクトとして開く
+    eventName: String(o.eventName || ""),
+    author: String(o.author || ""),
+    version: 0,
+    cards: o.cards,
+    connections: o.connections,
+  };
+  selectedCardId = null;
+  $("#event-name").value = project.eventName;
+  $("#author").value = project.author;
+  dirty = true;
+  const dlg = $("#projects-dialog");
+  if (dlg.open) dlg.close();
+  render();
+  fitZoom();
+  toast("「" + file.name + "」を開きました");
+}
+
+$("#btn-save-file").addEventListener("click", saveVawkFile);
+$("#btn-open-file").addEventListener("click", () => { $("#vawk-input").value = ""; $("#vawk-input").click(); });
+$("#vawk-input").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) openVawkFile(f); });

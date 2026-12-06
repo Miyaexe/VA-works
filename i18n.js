@@ -26,6 +26,7 @@ const I18N_EXACT = {
   "ユーザー名": "Username", "パスワード": "Password",
   "config.js に Supabase の URL と anon key を設定してください(README参照)。設定するまで機材の登録・保存はできません。":
     "Please set the Supabase URL and anon key in config.js (see README). Equipment registration and saving are unavailable until then.",
+  "ファイル保存": "Save file", "パソコンに .vawk ファイルとして保存": "Save to this computer as a .vawk file", "パソコンのファイルから開く(.vawk)": "Open from a file on this computer (.vawk)", "「ファイル保存」で作った .vawk ファイルを、エクスプローラーから選んで開きます。": "Pick a .vawk file made with “Save file” from your file explorer.", "クラウドに保存したプロジェクト": "Projects saved in the cloud", "ログインすると、クラウドに保存したプロジェクトも開けます。": "Sign in to also open projects saved in the cloud.", "ファイルを読み込めませんでした(.vawk ファイルではありません)": "Couldn't read the file (not a .vawk file)",
   "アカウント": "Account", "出力サイズ": "Export size", "PDF(横向き)": "PDF (landscape)", "A2(594×420mm・横)": "A2 (594×420 mm, landscape)", "A3(420×297mm・横)": "A3 (420×297 mm, landscape)", "A4(297×210mm・横)": "A4 (297×210 mm, landscape)", "PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。": "Changes the PDF paper size and the PNG pixel size. The layout is the same at every size.", "出力形式": "Export format", "出力先": "Export destination", "保存設定": "Save settings",
   "手動保存のみ": "Manual save only", "10分ごとに自動保存": "Auto-save every 10 min", "30分ごとに自動保存": "Auto-save every 30 min",
   "自動保存は、ログイン中で未保存の変更があるときだけ行います。保存のたびにバージョンが +1 されます。":
