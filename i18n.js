@@ -37,7 +37,7 @@ const I18N_EXACT = {
   "フォルダを選ぶ": "Choose folder", "Google ドライブに保存(現在準備中)": "Save to Google Drive (coming soon)",
   "フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、A3横のPDFファイルとして直接保存します。":
     "When saving to a folder or Drive, PDFs are written directly as A3-landscape PDF files without the print dialog.",
-  "設定はこのブラウザに保存されます。": "Settings are stored in this browser.",
+  "設定はアカウントごとに保存されます(ログイン中のみ。フォルダの選択だけはこのパソコンに保存)。": "Settings are saved per account (while signed in; only the folder choice stays on this computer).",
   "合計消費電力:": "Total power:", "Ver. —(未保存)": "Ver. — (unsaved)",
   "のすべてのカテゴリ": " – all categories", "すべて": "All",
   "該当する機材がありません": "No matching equipment", "機材がまだ登録されていません": "No equipment registered yet",
