@@ -175,7 +175,7 @@ dialog small { color: #868e96; }
   .layout { grid-template-columns: 240px 1fr 260px; }
 }
 
-/* ---- 印刷: A3横にアートボードだけを出力 ---- */
+/* ---- 印刷: 選んだサイズ(横)にアートボードだけを出力。用紙サイズは script.js が追加の style で指定 ---- */
 @page { size: A3 landscape; margin: 0; }
 @media print {
   .topbar, .panel, .canvas-tools, .banner, .toast, .sheet-footer { display: none !important; }

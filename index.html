@@ -213,8 +213,15 @@
           <section class="set-sec">
             <h3>出力形式</h3>
             <label><input type="radio" name="export-format" value="png"> PNG(画像)</label>
-            <label><input type="radio" name="export-format" value="pdf"> PDF(A3横)</label>
+            <label><input type="radio" name="export-format" value="pdf"> PDF(横向き)</label>
             <p class="muted">上部の「出力」ボタンで、ここで選んだ形式で書き出します。</p>
+          </section>
+          <section class="set-sec">
+            <h3>出力サイズ</h3>
+            <label><input type="radio" name="export-size" value="A2"> A2(594×420mm・横)</label>
+            <label><input type="radio" name="export-size" value="A3"> A3(420×297mm・横)</label>
+            <label><input type="radio" name="export-size" value="A4"> A4(297×210mm・横)</label>
+            <p class="muted">PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。</p>
           </section>
           <section class="set-sec">
             <h3>出力先</h3>
@@ -224,7 +231,7 @@
             <p id="folder-note" class="muted"></p>
             <label><input type="radio" name="export-dest" value="drive"> Google ドライブに保存(現在準備中)</label>
             <p id="drive-note" class="muted"></p>
-            <p class="muted">フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、A3横のPDFファイルとして直接保存します。</p>
+            <p class="muted">フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、選んだサイズのPDFファイルとして直接保存します。</p>
           </section>
         </div>
         <p class="muted set-foot">設定はアカウントごとに保存されます(ログイン中のみ。フォルダの選択だけはこのパソコンに保存)。</p>

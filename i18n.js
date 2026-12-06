@@ -26,7 +26,7 @@ const I18N_EXACT = {
   "ユーザー名": "Username", "パスワード": "Password",
   "config.js に Supabase の URL と anon key を設定してください(README参照)。設定するまで機材の登録・保存はできません。":
     "Please set the Supabase URL and anon key in config.js (see README). Equipment registration and saving are unavailable until then.",
-  "アカウント": "Account", "出力形式": "Export format", "出力先": "Export destination", "保存設定": "Save settings",
+  "アカウント": "Account", "出力サイズ": "Export size", "PDF(横向き)": "PDF (landscape)", "A2(594×420mm・横)": "A2 (594×420 mm, landscape)", "A3(420×297mm・横)": "A3 (420×297 mm, landscape)", "A4(297×210mm・横)": "A4 (297×210 mm, landscape)", "PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。": "Changes the PDF paper size and the PNG pixel size. The layout is the same at every size.", "出力形式": "Export format", "出力先": "Export destination", "保存設定": "Save settings",
   "手動保存のみ": "Manual save only", "10分ごとに自動保存": "Auto-save every 10 min", "30分ごとに自動保存": "Auto-save every 30 min",
   "自動保存は、ログイン中で未保存の変更があるときだけ行います。保存のたびにバージョンが +1 されます。":
     "Auto-save runs only while logged in and when there are unsaved changes. Each save increases the version by 1.",
@@ -35,8 +35,8 @@ const I18N_EXACT = {
   "ダウンロード(ブラウザの標準。PDFは印刷画面から保存)": "Download (browser default; PDF via the print dialog)",
   "パソコンのフォルダ(エクスプローラー)に直接保存": "Save directly to a folder on this computer",
   "フォルダを選ぶ": "Choose folder", "Google ドライブに保存(現在準備中)": "Save to Google Drive (coming soon)",
-  "フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、A3横のPDFファイルとして直接保存します。":
-    "When saving to a folder or Drive, PDFs are written directly as A3-landscape PDF files without the print dialog.",
+  "フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、選んだサイズのPDFファイルとして直接保存します。":
+    "When saving to a folder or Drive, PDFs are written directly as PDF files in the chosen size without the print dialog.",
   "設定はアカウントごとに保存されます(ログイン中のみ。フォルダの選択だけはこのパソコンに保存)。": "Settings are saved per account (while signed in; only the folder choice stays on this computer).",
   "合計消費電力:": "Total power:", "Ver. —(未保存)": "Ver. — (unsaved)",
   "のすべてのカテゴリ": " – all categories", "すべて": "All",

@@ -1423,7 +1423,18 @@ async function deleteProject(p) {
 
 // ---------- 出力 ----------
 // 配線図を画像(canvas)にする。出力用に、カードの選択表示は外す
+// 出力サイズ(横向き・mm)。配線図の縦横比はどれも同じ(A判)なので、大きさだけが変わる
+const EXPORT_SIZES = { A2: [594, 420], A3: [420, 297], A4: [297, 210] };
+function exportSizeMm() { return EXPORT_SIZES[settings.exportSize] || EXPORT_SIZES.A3; }
+function applyPrintSize() {
+  let st = document.getElementById("print-size");
+  if (!st) { st = document.createElement("style"); st.id = "print-size"; document.head.appendChild(st); }
+  const [w, h] = exportSizeMm();
+  st.textContent = "@page { size: " + w + "mm " + h + "mm; margin: 0; } @media print { #artboard { width: " + w + "mm !important; height: " + h + "mm !important; } }";
+}
+
 function renderCanvas() {
+  const SC = 2 * (exportSizeMm()[0] / 420); // A3 で 2倍(3174px)、サイズに応じて拡大縮小
   // 出力用に、画面とは別の絵を作る: カードがはみ出していれば全部が入るように切り抜き、枠は上からかぶせる
   const tmp = document.createElementNS(SVGNS, "svg");
   tmp.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden";
@@ -1437,15 +1448,15 @@ function renderCanvas() {
         tmp.remove();
         clone.removeAttribute("style");
         clone.setAttribute("xmlns", SVGNS);
-        clone.setAttribute("width", ART_W * 2);
-        clone.setAttribute("height", ART_H * 2);
+        clone.setAttribute("width", Math.round(ART_W * SC));
+        clone.setAttribute("height", Math.round(ART_H * SC));
         const xml = new XMLSerializer().serializeToString(clone);
         const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
         const img = new Image();
         img.onload = () => {
           const canvas = document.createElement("canvas");
-          canvas.width = ART_W * 2;
-          canvas.height = ART_H * 2;
+          canvas.width = Math.round(ART_W * SC);
+          canvas.height = Math.round(ART_H * SC);
           canvas.getContext("2d").drawImage(img, 0, 0);
           URL.revokeObjectURL(url);
           resolve(canvas);
@@ -1457,10 +1468,10 @@ function renderCanvas() {
 }
 const canvasBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob(res, type, q));
 
-// A3横の1ページに、配線図(JPEG)を貼ったPDFを作る(ライブラリ不要の最小構成)
+// 選んだサイズ(横向き)の1ページに、配線図(JPEG)を貼ったPDFを作る(ライブラリ不要の最小構成)
 async function buildPdf(canvas) {
   const jpg = new Uint8Array(await (await canvasBlob(canvas, "image/jpeg", 0.92)).arrayBuffer());
-  const W = 1190.55, H = 841.89;
+  const W = Math.round((exportSizeMm()[0] * 72 / 25.4) * 100) / 100, H = Math.round((exportSizeMm()[1] * 72 / 25.4) * 100) / 100;
   const enc = new TextEncoder();
   const chunks = [];
   const offsets = [];
@@ -1516,7 +1527,7 @@ async function exportPng() {
 function exportPdf() {
   printMode = true;
   draw();
-  window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は A3・横に設定済み)
+  window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は選んだサイズ・横に設定済み)
   printMode = false;
   draw();
 }
@@ -1690,11 +1701,11 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "", lang: "ja" };
+let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja" };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportDest", "lang"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportDest: "download", lang: "ja" };
+const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja" };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
@@ -1733,6 +1744,7 @@ async function pushAccountSettings() {
 }
 
 function refreshSettingsUI() {
+  applyPrintSize();
   setLanguage(settings.lang);
   applyAutoSave();
   updateExportLabel();
@@ -1890,6 +1902,7 @@ function openSettingsFields() {
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
+  document.querySelectorAll('input[name="export-size"]').forEach((r) => { r.checked = r.value === settings.exportSize; });
 }
 
 document.querySelectorAll('input[name="save-mode"]').forEach((r) =>
@@ -1906,6 +1919,14 @@ document.querySelectorAll('input[name="export-format"]').forEach((r) =>
     settings.exportFormat = r.value;
     storeSettings();
     updateExportLabel();
+  })
+);
+document.querySelectorAll('input[name="export-size"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.exportSize = r.value;
+    storeSettings();
+    applyPrintSize();
   })
 );
 document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
@@ -2010,6 +2031,7 @@ async function init() {
   buildGroupTabs();
   rebuildCategoryFilter();
   loadSettings();
+  applyPrintSize();
   i18nStart();
   setLanguage(settings.lang);
   applyAutoSave();
