@@ -114,3 +114,19 @@ grant insert, update on public.usernames to authenticated;
 
 -- ⑥ 保存時のメモ(30字まで)
 alter table public.project_versions add column if not exists note text not null default '' check (char_length(note) <= 30);
+
+-- ⑦ アカウントごとの設定(保存設定・出力形式・出力先・言語)
+create table if not exists public.user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_settings enable row level security;
+drop policy if exists "user_settings_select_own" on public.user_settings;
+create policy "user_settings_select_own" on public.user_settings for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "user_settings_insert_own" on public.user_settings;
+create policy "user_settings_insert_own" on public.user_settings for insert to authenticated with check (user_id = (select auth.uid()));
+drop policy if exists "user_settings_update_own" on public.user_settings;
+create policy "user_settings_update_own" on public.user_settings for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+revoke all on public.user_settings from anon, authenticated;
+grant select, insert, update on public.user_settings to authenticated;

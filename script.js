@@ -1675,18 +1675,27 @@ async function exportOutput() {
 }
 
 
-// ---------- 設定(このブラウザに保存) ----------
+// ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
 let settings = { saveMode: "manual", exportFormat: "png", exportDest: "download", folderName: "", lang: "ja" };
 let autoTimer = null;
 
+const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportDest", "lang"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportDest: "download", lang: "ja" };
+
+function readSettingsObj(o) {
+  if (!o || typeof o !== "object") return;
+  if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
+  if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
+  if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+  if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
+}
+
+// このブラウザには「選んだフォルダの名前」と、表示のちらつき防止の言語だけを覚える(設定の本体はアカウントに保存)
 function loadSettings() {
   try {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
-    if (o && o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
-    if (o && (o.exportFormat === "png" || o.exportFormat === "pdf")) settings.exportFormat = o.exportFormat;
-    if (o && ["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
     if (o && (o.lang === "ja" || o.lang === "en")) settings.lang = o.lang;
   } catch (e) {
@@ -1696,10 +1705,56 @@ function loadSettings() {
 
 function storeSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang }));
   } catch (e) {
     /* 保存できなくても、このページを開いている間は有効 */
   }
+  pushAccountSettings();
+}
+
+async function pushAccountSettings() {
+  if (!sb || !user) return;
+  const d = {};
+  ACCOUNT_KEYS.forEach((k) => { d[k] = settings[k]; });
+  const { error } = await sb.from("user_settings").upsert({ user_id: user.id, data: d, updated_at: new Date().toISOString() });
+  if (error) toast("設定をアカウントに保存できませんでした: " + error.message);
+}
+
+function refreshSettingsUI() {
+  setLanguage(settings.lang);
+  applyAutoSave();
+  updateExportLabel();
+  if (typeof updateDestUI === "function") updateDestUI();
+  if ($("#settings-dialog").open) openSettingsFields();
+  render();
+  renderLibrary();
+  updateUserUI();
+}
+
+let settingsUserId = null;
+// ログインしたアカウントの設定を読み込む(まだなければ、いまの設定をそのアカウントの初期値にする)
+async function syncAccountSettings() {
+  const uid = user ? user.id : null;
+  if (uid === settingsUserId) return;
+  settingsUserId = uid;
+  if (!uid) {
+    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang });
+    refreshSettingsUI();
+    return;
+  }
+  const { data, error } = await sb.from("user_settings").select("data").eq("user_id", uid).maybeSingle();
+  if (error) { settingsUserId = null; return; }
+  if (data && data.data) {
+    readSettingsObj(data.data);
+    storeSettingsLocalOnly();
+    refreshSettingsUI();
+  } else {
+    await pushAccountSettings();
+  }
+}
+
+function storeSettingsLocalOnly() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang })); } catch (e) { /* 無視 */ }
 }
 
 function applyAutoSave() {
@@ -1814,11 +1869,15 @@ function openSettings() {
   showSettingsTab("general");
   acctMsg("#acct-name-msg", "");
   acctMsg("#acct-pw-msg", "");
+  openSettingsFields();
+  $("#settings-dialog").showModal();
+}
+
+function openSettingsFields() {
   updateAccountUI();
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
-  $("#settings-dialog").showModal();
 }
 
 document.querySelectorAll('input[name="save-mode"]').forEach((r) =>
@@ -1954,9 +2013,11 @@ async function init() {
       user = session ? session.user : null;
       updateUserUI();
       renderLibrary();
+      syncAccountSettings();
     });
     await loadCustomOptions();
     await loadEquipment();
+    await syncAccountSettings();
   }
   if (user) {
     project.author = displayName();
