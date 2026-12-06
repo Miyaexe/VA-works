@@ -14,6 +14,7 @@ let equipmentList = [];
 let project = newProject();
 let selectedCardId = null;
 let zoom = 0.7;
+let printMode = false; // 印刷中は、出力と同じ(A3の枠で切り抜いた)絵にする
 let dirty = false;
 let saving = false;
 
@@ -79,7 +80,7 @@ function scheduleDraw() {
 
 function draw() {
   project.cards.forEach(fitCardInSheet); // カードは常にシートの中に収める
-  renderDiagram(svg, project, { selectedId: selectedCardId, zoom: zoom });
+  renderDiagram(svg, project, { selectedId: printMode ? null : selectedCardId, zoom: printMode ? 1 : zoom, forExport: printMode });
   const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
   $("#total-power").textContent = "合計消費電力: " + Math.round(total * 100) / 100 + " W";
   $("#version-badge").textContent = project.version ? "Ver. " + project.version : "Ver. —(未保存)";
@@ -95,6 +96,14 @@ function fitZoom() {
   const wrap = $("#canvas-scroll");
   zoom = clamp((wrap.clientWidth - 40) / ART_W, 0.3, 1.5);
   draw();
+  scrollToSheet();
+}
+
+// シート(A3の枠)の左上が見える位置までスクロールする
+function scrollToSheet() {
+  const sc = $("#canvas-scroll");
+  sc.scrollLeft = (0 - CANVAS_BOUNDS.x0) * zoom - 20 + 20; // 左端の余白ぶん進める(+20 は内側の余白)
+  sc.scrollTop = (0 - CANVAS_BOUNDS.y0) * zoom;
 }
 
 // ---------- 機材ライブラリ ----------
@@ -830,16 +839,16 @@ window.addEventListener("pointermove", (e) => {
     const c = getCard(drag.id);
     if (!c) return;
     const L = layoutCard(c);
-    c.x = clamp(p.x - drag.dx, CARD_PAD, ART_W - CARD_PAD - L.w);
-    c.y = clamp(p.y - drag.dy, CARD_PAD, CARD_BOTTOM - L.h);
+    c.x = clamp(p.x - drag.dx, -CANVAS_LIMIT, CANVAS_LIMIT);
+    c.y = clamp(p.y - drag.dy, -CANVAS_LIMIT, CANVAS_LIMIT);
     drag.moved = true;
     scheduleDraw();
   } else if (drag.type === "resize") {
     const c = getCard(drag.id);
     if (!c) return;
     const L = layoutCard(c);
-    c.w = clamp(p.x - drag.dx - c.x, MIN_CARD_W, ART_W - CARD_PAD - c.x);
-    c.h = clamp(p.y - drag.dy - c.y, L.minH, CARD_BOTTOM - c.y);
+    c.w = Math.max(MIN_CARD_W, p.x - drag.dx - c.x);
+    c.h = Math.max(L.minH, p.y - drag.dy - c.y);
     drag.moved = true;
     scheduleDraw();
   } else {
@@ -1393,27 +1402,36 @@ async function deleteProject(p) {
 // ---------- 出力 ----------
 // 配線図を画像(canvas)にする。出力用に、カードの選択表示は外す
 function renderCanvas() {
-  selectedCardId = null;
-  render();
-  const clone = svg.cloneNode(true);
-  clone.setAttribute("xmlns", SVGNS);
-  clone.setAttribute("width", ART_W * 2);
-  clone.setAttribute("height", ART_H * 2);
-  const xml = new XMLSerializer().serializeToString(clone);
-  const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = ART_W * 2;
-      canvas.height = ART_H * 2;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-      resolve(canvas);
-    };
-    img.onerror = () => reject(new Error("画像の生成に失敗しました"));
-    img.src = url;
-  });
+  // 出力用に、画面とは別の絵を作る: カードがはみ出していれば全部が入るように切り抜き、枠は上からかぶせる
+  const tmp = document.createElementNS(SVGNS, "svg");
+  tmp.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden";
+  document.body.appendChild(tmp);
+  renderDiagram(tmp, project, { forExport: true, zoom: 2 });
+  draw(); // 出力用の描画で書き換わった内部の状態を、画面の状態に戻す
+  return Promise.resolve().then(
+    () =>
+      new Promise((resolve, reject) => {
+        const clone = tmp.cloneNode(true); // 表示言語の置き換えが済んだ内容を使う
+        tmp.remove();
+        clone.removeAttribute("style");
+        clone.setAttribute("xmlns", SVGNS);
+        clone.setAttribute("width", ART_W * 2);
+        clone.setAttribute("height", ART_H * 2);
+        const xml = new XMLSerializer().serializeToString(clone);
+        const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = ART_W * 2;
+          canvas.height = ART_H * 2;
+          canvas.getContext("2d").drawImage(img, 0, 0);
+          URL.revokeObjectURL(url);
+          resolve(canvas);
+        };
+        img.onerror = () => reject(new Error("画像の生成に失敗しました"));
+        img.src = url;
+      })
+  );
 }
 const canvasBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob(res, type, q));
 
@@ -1474,10 +1492,15 @@ async function exportPng() {
   }
 }
 function exportPdf() {
-  selectedCardId = null;
-  render();
+  printMode = true;
+  draw();
   window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は A3・横に設定済み)
+  printMode = false;
+  draw();
 }
+// Ctrl+P などで直接印刷した場合も、出力と同じ絵にする
+window.addEventListener("beforeprint", () => { printMode = true; draw(); });
+window.addEventListener("afterprint", () => { printMode = false; draw(); });
 
 // 「出力」ボタン: 設定で選んだ形式で書き出す
 // ---------- 出力先(ダウンロード / フォルダ(エクスプローラー) / Google ドライブ) ----------

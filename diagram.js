@@ -5,9 +5,12 @@ const ART_H = 1122; // A3横 297mm
 const FOOTER_H = 56;
 const CARD_W = 240;
 const MIN_CARD_W = 180;
-// カードを置ける範囲(左右・上は CARD_PAD の内側、下はフッターの手前まで)
+// 出力するときの、カードを収める範囲(枠の内側。左右・上は CARD_PAD、下はフッターの手前まで)
 const CARD_PAD = 30;
 const CARD_BOTTOM = ART_H - FOOTER_H - 20;
+// 画面上のシートには大きさの制限はない。シートのまわりに CANVAS_MARGIN の余白を持つ作業領域を表示する
+const CANVAS_MARGIN = 500;
+const CANVAS_LIMIT = 6000; // カードを置ける範囲の限界(シートの原点から上下左右)
 // 配線ルート
 const ROUTE_STUB = 14;      // ポートからまっすぐ出す長さ
 const ROUTE_MARGIN = 6;     // カードと線のあいだの最小すきま
@@ -16,7 +19,7 @@ const ROUTE_BEND = 24;      // 1回曲がるごとのコスト(曲がりの少�
 const ROUTE_TOUCH = 60;     // 別の線の角や途中に触れる場合の追加コスト(重なりは禁止、接触はなるべく避ける)
 const ROUTE_MIN_GAP = 5;    // 通り道どうしの最小間隔(これより近い候補は作らない)
 const ROUTE_SHARE = 3;      // 重なりを避けきれない場合だけ、他の線と同じ道を通るときの追加コスト
-const ROUTE_BOUNDS = { x0: 12, y0: 12, x1: ART_W - 12, y1: ART_H - FOOTER_H - 6 };
+let ROUTE_BOUNDS = { x0: -CANVAS_MARGIN + 12, y0: -CANVAS_MARGIN + 12, x1: ART_W + CANVAS_MARGIN - 12, y1: ART_H + CANVAS_MARGIN - 12 };
 const PORT_ROW = 18;
 const HEADER_H = 56;
 const INFO_LINE = 14;
@@ -64,7 +67,7 @@ function layoutCard(card) {
   const rightPorts = ports.filter((p) => ioDir(p.io) !== "in");
   const rows = Math.max(leftPorts.length, rightPorts.length);
   const portsH = rows ? rows * PORT_ROW + 10 : 0;
-  const maxH = CARD_BOTTOM - CARD_PAD;
+  const maxH = 100000; // カードの高さに制限はない
   let info = cardInfoLines(card);
   const room = Math.floor((maxH - HEADER_H - portsH - 6 - 12) / INFO_LINE);
   if (info.length > room) {
@@ -73,7 +76,7 @@ function layoutCard(card) {
   }
   const infoH = info.length ? info.length * INFO_LINE + 12 : 0;
   // 幅・高さは card.w / card.h(マウスで変更)。高さは内容が収まる最小値より小さくならない
-  const w = clamp(card.w || CARD_W, MIN_CARD_W, ART_W - CARD_PAD * 2);
+  const w = Math.max(MIN_CARD_W, card.w || CARD_W);
   const minH = HEADER_H + portsH + infoH + 6;
   const h = Math.min(maxH, Math.max(minH, card.h || 0));
   const pos = {};
@@ -111,18 +114,47 @@ function connGeom(a, b) {
 const SNAP = 6;
 const snapTo = (v) => Math.round(v / SNAP) * SNAP;
 
-// カードを置ける範囲(左右・上は CARD_PAD、下はフッターの手前まで)に収める
+// カードの位置・大きさを格子に合わせる(シートの外に置いてもよい。極端に遠くだけ止める)
 function fitCardInSheet(card) {
   if (!Number.isFinite(card.x)) card.x = 30;
   if (!Number.isFinite(card.y)) card.y = 30;
-  if (card.w) card.w = clamp(snapTo(card.w), MIN_CARD_W, Math.floor((ART_W - CARD_PAD * 2) / SNAP) * SNAP);
+  if (card.w) card.w = Math.max(MIN_CARD_W, snapTo(card.w));
   if (card.h) card.h = snapTo(card.h);
   const L = layoutCard(card);
-  const minX = Math.ceil(CARD_PAD / SNAP) * SNAP, maxX = Math.floor((ART_W - CARD_PAD - L.w) / SNAP) * SNAP;
-  const minY = Math.ceil(CARD_PAD / SNAP) * SNAP, maxY = Math.floor((CARD_BOTTOM - L.h) / SNAP) * SNAP;
-  card.x = clamp(snapTo(card.x), minX, maxX);
-  card.y = clamp(snapTo(card.y), minY, maxY);
+  card.x = clamp(snapTo(card.x), -CANVAS_LIMIT, CANVAS_LIMIT);
+  card.y = clamp(snapTo(card.y), -CANVAS_LIMIT, CANVAS_LIMIT);
   if (card.h && card.h > L.h) card.h = L.h;
+}
+
+// 画面に出す作業領域(シート+まわりの余白。カードがはみ出していれば広げる)
+function canvasBounds(project, layouts) {
+  let x0 = -CANVAS_MARGIN, y0 = -CANVAS_MARGIN, x1 = ART_W + CANVAS_MARGIN, y1 = ART_H + CANVAS_MARGIN;
+  project.cards.forEach((c) => {
+    const L = layouts[c.id];
+    x0 = Math.min(x0, c.x - 300); y0 = Math.min(y0, c.y - 300);
+    x1 = Math.max(x1, c.x + L.w + 300); y1 = Math.max(y1, c.y + L.h + 300);
+  });
+  return { x0: Math.floor(x0), y0: Math.floor(y0), x1: Math.ceil(x1), y1: Math.ceil(y1) };
+}
+
+// 出力するときの配置。カードがすべて枠の内側に入っていればそのまま、はみ出していれば全部が入るように縮小・移動する
+function exportView(project, layouts) {
+  if (!project.cards.length) return { s: 1, tx: 0, ty: 0, fits: true };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  project.cards.forEach((c) => {
+    const L = layouts[c.id];
+    x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y);
+    x1 = Math.max(x1, c.x + L.w); y1 = Math.max(y1, c.y + L.h);
+  });
+  if (x0 >= CARD_PAD && y0 >= CARD_PAD && x1 <= ART_W - CARD_PAD && y1 <= CARD_BOTTOM) return { s: 1, tx: 0, ty: 0, fits: true };
+  // 線がカードの外側を回るぶんの余白(約40)を足して、枠の内側(CARD_PAD〜)に収める
+  const m = 40;
+  x0 -= m; y0 -= m; x1 += m; y1 += m;
+  const areaW = ART_W - CARD_PAD * 2, areaH = CARD_BOTTOM - CARD_PAD;
+  const s = Math.min(1, areaW / (x1 - x0), areaH / (y1 - y0));
+  const tx = CARD_PAD + (areaW - (x1 - x0) * s) / 2 - x0 * s;
+  const ty = CARD_PAD + (areaH - (y1 - y0) * s) / 2 - y0 * s;
+  return { s: s, tx: tx, ty: ty, fits: false };
 }
 
 // ---------- 配線ルート(カードを避けて、いちばん短いルートを探す) ----------
@@ -161,6 +193,7 @@ function simplifyPoints(pts) {
 
 // 直近に描いた配線の折れ線(点の並び)。ドラッグで線を動かすときに使う
 let WIRE_PTS = {};
+let CANVAS_BOUNDS = { x0: 0, y0: 0, x1: ART_W, y1: ART_H };
 let lastRoutePts = {};
 
 // 折れ線がカードの内側を通るか(カードの縁に沿う・ポートから出るだけなら通らない扱い)
@@ -418,15 +451,9 @@ function renderDiagram(svg, project, opts) {
   const selectedId = (opts && opts.selectedId) || null;
   const zoom = (opts && opts.zoom) || 1;
 
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  svg.setAttribute("viewBox", "0 0 " + ART_W + " " + ART_H);
-  svg.setAttribute("width", ART_W * zoom);
-  svg.setAttribute("height", ART_H * zoom);
+  const forExport = !!(opts && opts.forExport);
 
-  svg.appendChild(svgEl("rect", { x: 0, y: 0, width: ART_W, height: ART_H, fill: "#ffffff" }));
-  svg.appendChild(
-    svgEl("rect", { x: 8, y: 8, width: ART_W - 16, height: ART_H - 16, fill: "none", stroke: "#222", "stroke-width": 1.5 })
-  );
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
 
   const layouts = {};
   const cardMap = {};
@@ -434,6 +461,27 @@ function renderDiagram(svg, project, opts) {
     layouts[c.id] = layoutCard(c);
     cardMap[c.id] = c;
   });
+
+  // 画面: シートのまわりに余白のある作業領域を出す(カードはシートの外にも置ける)
+  // 出力: 枠の大きさ(A3)だけ。カードがはみ出していれば、全部が入るように縮小・移動して切り抜く
+  const bounds = canvasBounds(project, layouts);
+  CANVAS_BOUNDS = bounds;
+  ROUTE_BOUNDS = { x0: bounds.x0 + 12, y0: bounds.y0 + 12, x1: bounds.x1 - 12, y1: bounds.y1 - 12 };
+  const view = forExport ? exportView(project, layouts) : { s: 1, tx: 0, ty: 0, fits: true };
+  if (forExport) {
+    svg.setAttribute("viewBox", "0 0 " + ART_W + " " + ART_H);
+    svg.setAttribute("width", ART_W * zoom);
+    svg.setAttribute("height", ART_H * zoom);
+    svg.appendChild(svgEl("rect", { x: 0, y: 0, width: ART_W, height: ART_H, fill: "#ffffff" }));
+  } else {
+    svg.setAttribute("viewBox", bounds.x0 + " " + bounds.y0 + " " + (bounds.x1 - bounds.x0) + " " + (bounds.y1 - bounds.y0));
+    svg.setAttribute("width", (bounds.x1 - bounds.x0) * zoom);
+    svg.setAttribute("height", (bounds.y1 - bounds.y0) * zoom);
+    svg.appendChild(svgEl("rect", { x: bounds.x0, y: bounds.y0, width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0, fill: "#e9ecef" }));
+    svg.appendChild(svgEl("rect", { x: 0, y: 0, width: ART_W, height: ART_H, fill: "#ffffff" }));
+  }
+  const worldStart = svg.childNodes.length; // ここから先(線とカード)を、あとで1つにまとめて枠の下に置く
+
   const used = new Set();
   project.connections.forEach((cn) => {
     used.add(cn.from.card + ":" + cn.from.port);
@@ -525,14 +573,41 @@ function renderDiagram(svg, project, opts) {
     gCards.appendChild(g);
   });
 
-  // --- フッター(イベント名・作成者・バージョン) ---
+  // --- 線とカードをまとめる(出力では、縮小・移動してから枠の範囲で切り抜く) ---
+  const world = svgEl("g", forExport ? { transform: "translate(" + view.tx + "," + view.ty + ") scale(" + view.s + ")", "clip-path": "url(#sheet-clip)" } : {});
+  [...svg.childNodes].slice(worldStart).forEach((n) => world.appendChild(n));
+  if (forExport) {
+    const defs = svgEl("defs");
+    const cp = svgEl("clipPath", { id: "sheet-clip", clipPathUnits: "userSpaceOnUse" });
+    // 切り抜きの範囲(変換前の座標)。枠の内側 = 出力画像の (0,0)〜(ART_W, フッターの上)
+    cp.appendChild(svgEl("rect", { x: -view.tx / view.s, y: -view.ty / view.s, width: ART_W / view.s, height: (ART_H - FOOTER_H) / view.s }));
+    defs.appendChild(cp);
+    svg.insertBefore(defs, svg.childNodes[worldStart] || null);
+  }
+  svg.appendChild(world);
+  if (!forExport) {
+    // 出力の範囲の目安: カードがシートからはみ出しているとき、出力される範囲(破線)を出す
+    const ev = exportView(project, layouts);
+    if (!ev.fits) {
+      svg.appendChild(svgEl("rect", {
+        x: -ev.tx / ev.s, y: -ev.ty / ev.s, width: ART_W / ev.s, height: (ART_H - FOOTER_H) / ev.s,
+        fill: "none", stroke: "#1c7ed6", "stroke-width": 2 / Math.max(ev.s, 0.2), "stroke-dasharray": "10 6", "pointer-events": "none",
+      }));
+    }
+  }
+
+  // --- 枠(切り抜いたあとに上からかぶせる): 外枠とフッター(イベント名・作成者・バージョン) ---
+  const frame = svgEl("g", { "pointer-events": "none" });
+  frame.appendChild(svgEl("rect", { x: 8, y: 8, width: ART_W - 16, height: ART_H - 16, fill: "none", stroke: "#222", "stroke-width": 1.5 }));
   const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
   const fy = ART_H - FOOTER_H;
   const ty = fy + FOOTER_H / 2 + 6;
-  svg.appendChild(svgEl("line", { x1: 8, y1: fy, x2: ART_W - 8, y2: fy, stroke: "#222", "stroke-width": 1.5 }));
-  svgText(svg, "イベント名: " + clipText(project.eventName || "(未設定)", 42), 24, ty, { size: 18, weight: "bold" });
-  svgText(svg, "作成者: " + clipText(project.author || "(未設定)", 24), 700, ty, { size: 18 });
-  svgText(svg, "Ver. " + (project.version || "—"), 1040, ty, { size: 18, weight: "bold" });
-  svgText(svg, "合計消費電力: " + Math.round(total * 100) / 100 + " W", 1150, ty, { size: 14 });
-  svgText(svg, new Date().toLocaleDateString("ja-JP"), ART_W - 24, ty, { size: 14, anchor: "end" });
+  if (forExport) frame.appendChild(svgEl("rect", { x: 8, y: fy, width: ART_W - 16, height: FOOTER_H - 8, fill: "#ffffff" })); // フッターの下地(切り抜きで隠した部分)
+  frame.appendChild(svgEl("line", { x1: 8, y1: fy, x2: ART_W - 8, y2: fy, stroke: "#222", "stroke-width": 1.5 }));
+  svgText(frame, "イベント名: " + clipText(project.eventName || "(未設定)", 42), 24, ty, { size: 18, weight: "bold" });
+  svgText(frame, "作成者: " + clipText(project.author || "(未設定)", 24), 700, ty, { size: 18 });
+  svgText(frame, "Ver. " + (project.version || "—"), 1040, ty, { size: 18, weight: "bold" });
+  svgText(frame, "合計消費電力: " + Math.round(total * 100) / 100 + " W", 1150, ty, { size: 14 });
+  svgText(frame, new Date().toLocaleDateString("ja-JP"), ART_W - 24, ty, { size: 14, anchor: "end" });
+  svg.appendChild(frame);
 }
