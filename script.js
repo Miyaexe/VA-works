@@ -1250,8 +1250,20 @@ async function signOut() {
 
 // ---------- プロジェクトの保存・読み込み ----------
 // opts.auto === true のときは自動保存(ログイン中・未保存の変更があるときだけ、黙って保存する)
+// Ver.1(最初の保存)は、イベント名が必須
+function needsEventName() {
+  return !project.id && !String(project.eventName || "").trim();
+}
+function askEventName() {
+  toast("Ver.1 を保存するには、イベント名を入力してください");
+  const el = $("#event-name");
+  el.classList.add("need");
+  el.focus();
+}
+
 async function saveProject(opts) {
   const auto = !!(opts && opts.auto === true);
+  if (needsEventName()) { if (!auto) askEventName(); return; }
   if (auto) {
     if (!sb || !user || saving || !dirty) return;
   } else if (!requireLogin() || saving) {
@@ -1909,7 +1921,7 @@ $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
 
 // ---------- イベント登録 ----------
-$("#event-name").addEventListener("input", (e) => { project.eventName = e.target.value; markDirty(); draw(); });
+$("#event-name").addEventListener("input", (e) => { e.target.classList.remove("need"); project.eventName = e.target.value; markDirty(); draw(); });
 $("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
@@ -1917,6 +1929,7 @@ $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null
 // 保存ボタン: メモ入力欄(30字まで)を出してから保存する
 $("#btn-save").addEventListener("click", () => {
   if (!requireLogin()) return;
+  if (needsEventName()) return askEventName();
   $("#save-note").value = "";
   $("#save-dialog").showModal();
   $("#save-note").focus();

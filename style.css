@@ -229,3 +229,5 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 
 .confirm-message { margin: 0; line-height: 1.6; white-space: pre-wrap; }
 #confirm-dialog { max-width: 420px; }
+
+input.need { outline: 2px solid #e03131; background: #fff5f5; }
