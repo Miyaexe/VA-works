@@ -220,7 +220,7 @@ function renderLibrary() {
 }
 
 async function deleteEquipment(eq) {
-  if (!confirm("「" + eq.name + "」をライブラリから削除しますか?(シート上のカードは残ります)")) return;
+  if (!(await askConfirm("「" + eq.name + "」をライブラリから削除しますか?(シート上のカードは残ります)"))) return;
   const { error } = await sb.from("equipment").delete().eq("id", eq.id);
   if (error) return toast("削除に失敗しました: " + error.message);
   await loadEquipment();
@@ -374,7 +374,7 @@ function renderInspector() {
       "div",
       { class: "add-row" },
       h("button", { onClick: () => { selectedCardId = null; render(); } }, "選択解除"),
-      h("button", { class: "danger", onClick: () => { if (confirm("このカードをシートから外しますか?(接続も削除されます)")) removeCard(card.id); } }, "シートから外す")
+      h("button", { class: "danger", onClick: async () => { if (await askConfirm("このカードをシートから外しますか?(接続も削除されます)", "外す")) removeCard(card.id); } }, "シートから外す")
     )
   );
 
@@ -872,11 +872,11 @@ window.addEventListener("pointermove", (e) => {
 });
 
 // 線を右クリックで削除(確認あり)
-svg.addEventListener("contextmenu", (e) => {
+svg.addEventListener("contextmenu", async (e) => {
   const el = e.target.closest("[data-conn]");
   if (!el) return;
   e.preventDefault();
-  if (confirm("この接続を削除しますか?")) removeConnection(el.getAttribute("data-conn"));
+  if (await askConfirm("この接続を削除しますか?", "削除")) removeConnection(el.getAttribute("data-conn"));
 });
 
 // 手で動かした線は、ダブルクリックで自動ルートに戻す
@@ -1352,7 +1352,7 @@ async function openProjects() {
 }
 
 async function openProject(id) {
-  if (dirty && !confirm("未保存の変更があります。破棄して開きますか?")) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
   const { data, error } = await sb.from("projects").select("*").eq("id", id).single();
   if (error) return toast("読み込みに失敗しました: " + error.message);
   applyProjectData(data, data.version);
@@ -1386,7 +1386,7 @@ async function toggleHistory(p, hist) {
 }
 
 async function loadVersion(p, v) {
-  if (dirty && !confirm("未保存の変更があります。破棄して読み込みますか?")) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄して読み込みますか?", "破棄して続ける"))) return;
   const { data, error } = await sb.from("project_versions").select("*").eq("id", v.id).single();
   if (error) return toast("読み込みに失敗しました: " + error.message);
   applyProjectData(data, p.version);
@@ -1397,7 +1397,7 @@ async function loadVersion(p, v) {
 }
 
 async function deleteProject(p) {
-  if (!confirm("「" + (p.event_name || "無題") + "」を履歴ごと削除しますか?(元に戻せません)")) return;
+  if (!(await askConfirm("「" + (p.event_name || "無題") + "」を履歴ごと削除しますか?(元に戻せません)", "削除"))) return;
   const { error } = await sb.from("projects").delete().eq("id", p.id);
   if (error) return toast("削除に失敗しました: " + error.message);
   if (project.id === p.id) {
@@ -1872,8 +1872,8 @@ $("#save-form").addEventListener("submit", (e) => {
 $("#btn-projects").addEventListener("click", openProjects);
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
 $("#btn-export").addEventListener("click", exportOutput);
-$("#btn-new").addEventListener("click", () => {
-  if (dirty && !confirm("未保存の変更があります。破棄して新規作成しますか?")) return;
+$("#btn-new").addEventListener("click", async () => {
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄して新規作成しますか?", "破棄して続ける"))) return;
   project = newProject();
   if (user) project.author = displayName();
   selectedCardId = null;
@@ -1924,8 +1924,9 @@ $("#btn-new").addEventListener("click", () => {
 $("#zoom-in").addEventListener("click", () => { zoom = clamp(zoom + 0.1, 0.3, 2); draw(); });
 $("#zoom-out").addEventListener("click", () => { zoom = clamp(zoom - 0.1, 0.3, 2); draw(); });
 $("#zoom-fit").addEventListener("click", fitZoom);
+let skipUnloadWarn = false;
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) {
+  if (dirty && !skipUnloadWarn) {
     e.preventDefault();
     e.returnValue = "";
   }
@@ -1970,12 +1971,43 @@ async function init() {
 init();
 
 // Delete キーで、選択中のカードをシートから外す(入力欄・ダイアログの操作中は無効)
-window.addEventListener("keydown", (e) => {
+window.addEventListener("keydown", async (e) => {
   if (e.key !== "Delete" && e.key !== "Backspace") return;
   if (!selectedCardId || drag) return;
   const t = e.target;
   if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog[open], .modal")) return;
   if (document.querySelector("dialog[open]")) return;
   e.preventDefault();
-  if (confirm("このカードをシートから外しますか?(接続も削除されます)")) removeCard(selectedCardId);
+  if (await askConfirm("このカードをシートから外しますか?(接続も削除されます)", "外す")) removeCard(selectedCardId);
+});
+
+// 注意文は画面内のダイアログで表示する(ブラウザ標準のダイアログは使わない)
+function askConfirm(message, okLabel) {
+  return new Promise((resolve) => {
+    const dlg = $("#confirm-dialog");
+    $("#confirm-message").textContent = tr(message);
+    const ok = $("#confirm-ok");
+    ok.textContent = tr(okLabel || "OK");
+    const done = (v) => {
+      ok.onclick = null; $("#confirm-cancel").onclick = null; dlg.oncancel = null;
+      if (dlg.open) dlg.close();
+      resolve(v);
+    };
+    ok.onclick = () => done(true);
+    $("#confirm-cancel").onclick = () => done(false);
+    dlg.oncancel = (e) => { e.preventDefault(); done(false); };
+    dlg.showModal();
+    $("#confirm-cancel").focus();
+  });
+}
+
+// 未保存のままリロード(F5 / Ctrl+R)しようとしたときも、画面内で確認する
+window.addEventListener("keydown", async (e) => {
+  const reload = e.key === "F5" || ((e.ctrlKey || e.metaKey) && (e.key === "r" || e.key === "R"));
+  if (!reload || !dirty) return;
+  e.preventDefault();
+  if (await askConfirm("未保存の変更があります。破棄して再読み込みしますか?", "破棄して再読み込み")) {
+    skipUnloadWarn = true;
+    location.reload();
+  }
 });

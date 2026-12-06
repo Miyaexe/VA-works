@@ -226,3 +226,6 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 #save-note { width: 100%; }
 .hist-note { color: #495057; }
 .canvas-scroll.panning, .canvas-scroll.panning * { cursor: grabbing !important; }
+
+.confirm-message { margin: 0; line-height: 1.6; white-space: pre-wrap; }
+#confirm-dialog { max-width: 420px; }
