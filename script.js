@@ -176,16 +176,19 @@ async function loadEquipment() {
 function renderLibrary() {
   const q = $("#eq-search").value.trim().toLowerCase();
   const cat = $("#eq-category").value;
+  const favOnly = $("#eq-fav-only").checked;
+  const favs = new Set(settings.favorites);
   const ul = $("#eq-list");
   ul.innerHTML = "";
   const items = equipmentList.filter(
     (e) =>
       (!libGroup || groupOf(e.category) === libGroup) &&
       (!cat || e.category === cat) &&
+      (!favOnly || favs.has(e.id)) &&
       (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
   );
   if (!items.length) {
-    ul.append(h("li", { class: "empty" }, equipmentList.length ? "該当する機材がありません" : "機材がまだ登録されていません"));
+    ul.append(h("li", { class: "empty" }, equipmentList.length ? (favOnly ? "お気に入りの機材がありません(★で追加できます)" : "該当する機材がありません") : "機材がまだ登録されていません"));
     return;
   }
   let lastGroup = null;
@@ -205,6 +208,7 @@ function renderLibrary() {
       h(
         "li",
         { class: "eq-item" },
+        h("button", { class: "fav" + (favs.has(eq.id) ? " on" : ""), title: "お気に入り", "aria-pressed": favs.has(eq.id) ? "true" : "false", onClick: () => toggleFavorite(eq) }, favs.has(eq.id) ? "★" : "☆"),
         h("div", { class: "name" }, eq.name),
         h("div", { class: "sub" }, [eq.maker, eq.category, eq.power_w ? eq.power_w + " W" : null].filter(Boolean).join(" ・ ")),
         h(
@@ -217,6 +221,15 @@ function renderLibrary() {
       )
     );
   });
+}
+
+function toggleFavorite(eq) {
+  if (!requireLogin()) return; // お気に入りはアカウントごとに保存される
+  const i = settings.favorites.indexOf(eq.id);
+  if (i >= 0) settings.favorites.splice(i, 1);
+  else settings.favorites.push(eq.id);
+  storeSettings();
+  renderLibrary();
 }
 
 async function deleteEquipment(eq) {
@@ -1708,17 +1721,19 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja" };
+let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja" };
+const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
   if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
   if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+  if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
+  if (Array.isArray(o.favorites)) settings.favorites = o.favorites.filter((x) => typeof x === "string");
   if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
 }
 
@@ -1769,7 +1784,7 @@ async function syncAccountSettings() {
   if (uid === settingsUserId) return;
   settingsUserId = uid;
   if (!uid) {
-    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang });
+    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang, favorites: [] });
     refreshSettingsUI();
     return;
   }
@@ -1953,6 +1968,7 @@ $("#event-name").addEventListener("input", (e) => { e.target.classList.remove("n
 $("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
+$("#eq-fav-only").addEventListener("change", renderLibrary);
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
 // 保存ボタン: メモ入力欄(30字まで)を出してから保存する
 $("#btn-save").addEventListener("click", () => {

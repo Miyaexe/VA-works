@@ -231,3 +231,10 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 #confirm-dialog { max-width: 420px; }
 
 input.need { outline: 2px solid #e03131; background: #fff5f5; }
+
+.fav-filter { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 6px 2px 2px; cursor: pointer; }
+.eq-item { position: relative; }
+.eq-item .name { padding-right: 26px; }
+.eq-item .fav { position: absolute; top: 6px; right: 8px; background: none; border: none; padding: 0 2px; font-size: 17px; line-height: 1; color: #adb5bd; cursor: pointer; }
+.eq-item .fav.on { color: #f59f00; }
+.eq-item .fav:hover { color: #f08c00; }
