@@ -99,7 +99,7 @@ input[type="radio"] { width: auto; margin: 0; }
 .empty, .muted { color: #868e96; font-size: 13px; }
 
 /* ---- キャンバス ---- */
-.canvas-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.canvas-wrap { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .canvas-tools {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   background: #f8f9fa; border-bottom: 1px solid #dee2e6; flex-wrap: wrap;
@@ -111,10 +111,17 @@ input[type="radio"] { width: auto; margin: 0; }
   display: block;
   margin: 0 auto;
   background: #fff;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.25);
   touch-action: none;
   user-select: none;
 }
+
+.sheet-footer {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  display: flex; gap: 18px; align-items: baseline; white-space: nowrap; max-width: 90%; overflow: hidden;
+  padding: 6px 16px; background: rgba(255,255,255,0.92); border: 1px solid #adb5bd; border-radius: 8px;
+  font-size: 13px; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+.sheet-footer b { font-size: 14px; }
 
 /* ---- インスペクター ---- */
 .insp-sec { display: flex; flex-direction: column; gap: 6px; }
@@ -171,7 +178,7 @@ dialog small { color: #868e96; }
 /* ---- 印刷: A3横にアートボードだけを出力 ---- */
 @page { size: A3 landscape; margin: 0; }
 @media print {
-  .topbar, .panel, .canvas-tools, .banner, .toast { display: none !important; }
+  .topbar, .panel, .canvas-tools, .banner, .toast, .sheet-footer { display: none !important; }
   html, body { height: auto; background: #fff; display: block; }
   .layout { display: block; height: auto; }
   .canvas-wrap, .canvas-scroll { display: block; overflow: visible; padding: 0; background: #fff; }

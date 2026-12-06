@@ -477,8 +477,7 @@ function renderDiagram(svg, project, opts) {
     svg.setAttribute("viewBox", bounds.x0 + " " + bounds.y0 + " " + (bounds.x1 - bounds.x0) + " " + (bounds.y1 - bounds.y0));
     svg.setAttribute("width", (bounds.x1 - bounds.x0) * zoom);
     svg.setAttribute("height", (bounds.y1 - bounds.y0) * zoom);
-    svg.appendChild(svgEl("rect", { x: bounds.x0, y: bounds.y0, width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0, fill: "#e9ecef" }));
-    svg.appendChild(svgEl("rect", { x: 0, y: 0, width: ART_W, height: ART_H, fill: "#ffffff" }));
+    svg.appendChild(svgEl("rect", { x: bounds.x0, y: bounds.y0, width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0, fill: "#ffffff" })); // 制限のない白いシート
   }
   const worldStart = svg.childNodes.length; // ここから先(線とカード)を、あとで1つにまとめて枠の下に置く
 
@@ -597,6 +596,7 @@ function renderDiagram(svg, project, opts) {
   }
 
   // --- 枠(切り抜いたあとに上からかぶせる): 外枠とフッター(イベント名・作成者・バージョン) ---
+  if (!forExport) return; // 画面には外枠・フッターは出さない(フッターは画面下中央に固定表示)
   const frame = svgEl("g", { "pointer-events": "none" });
   frame.appendChild(svgEl("rect", { x: 8, y: 8, width: ART_W - 16, height: ART_H - 16, fill: "none", stroke: "#222", "stroke-width": 1.5 }));
   const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);

@@ -83,6 +83,16 @@ function draw() {
   renderDiagram(svg, project, { selectedId: printMode ? null : selectedCardId, zoom: printMode ? 1 : zoom, forExport: printMode });
   const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
   $("#total-power").textContent = "合計消費電力: " + Math.round(total * 100) / 100 + " W";
+  const ft = $("#sheet-footer");
+  if (ft) {
+    ft.textContent = "";
+    const add = (txt, bold) => { const e = document.createElement(bold ? "b" : "span"); e.textContent = txt; ft.appendChild(e); };
+    add("イベント名: " + (project.eventName || "(未設定)"), true);
+    add("作成者: " + (project.author || "(未設定)"));
+    add("Ver. " + (project.version || "—"), true);
+    add("合計消費電力: " + Math.round(total * 100) / 100 + " W");
+    add(new Date().toLocaleDateString("ja-JP"));
+  }
   $("#version-badge").textContent = project.version ? "Ver. " + project.version : "Ver. —(未保存)";
   $("#dirty").hidden = !dirty;
 }
