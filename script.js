@@ -1811,7 +1811,7 @@ function showSettingsTab(name) {
 document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("click", () => showSettingsTab(b.dataset.tab)));
 
 function openSettings() {
-  showSettingsTab("account");
+  showSettingsTab("general");
   acctMsg("#acct-name-msg", "");
   acctMsg("#acct-pw-msg", "");
   updateAccountUI();

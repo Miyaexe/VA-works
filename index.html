@@ -168,12 +168,21 @@
     </div>
     <div class="set-body">
       <nav class="set-nav" role="tablist">
-        <button type="button" role="tab" data-tab="account" class="active">アカウント</button>
+        <button type="button" role="tab" data-tab="general" class="active">General</button>
+        <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
         <button type="button" role="tab" data-tab="output">出力</button>
       </nav>
       <div class="set-pane">
-        <div data-pane="account">
+        <div data-pane="general">
+          <section class="set-sec">
+            <h3>言語</h3>
+            <label><input type="radio" name="lang" value="ja"> 日本語 (Japanese)</label>
+            <label><input type="radio" name="lang" value="en"> English</label>
+            <p class="muted">表示する言語を選びます。</p>
+          </section>
+        </div>
+        <div data-pane="account" hidden>
           <p id="acct-out" class="muted">ログインすると、ユーザー名とパスワードを変更できます。</p>
           <div id="acct-in" hidden>
             <section class="set-sec">
@@ -190,12 +199,6 @@
               <div class="acct-actions"><button type="button" id="acct-pw-btn">パスワードを変更</button><span id="acct-pw-msg" class="msg"></span></div>
             </section>
           </div>
-          <section class="set-sec">
-            <h3>言語</h3>
-            <label><input type="radio" name="lang" value="ja"> 日本語 (Japanese)</label>
-            <label><input type="radio" name="lang" value="en"> English</label>
-            <p class="muted">表示する言語を選びます。</p>
-          </section>
         </div>
         <div data-pane="save" hidden>
           <section class="set-sec">
