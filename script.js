@@ -1968,3 +1968,14 @@ async function init() {
 }
 
 init();
+
+// Delete キーで、選択中のカードをシートから外す(入力欄・ダイアログの操作中は無効)
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Delete" && e.key !== "Backspace") return;
+  if (!selectedCardId || drag) return;
+  const t = e.target;
+  if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog[open], .modal")) return;
+  if (document.querySelector("dialog[open]")) return;
+  e.preventDefault();
+  if (confirm("このカードをシートから外しますか?(接続も削除されます)")) removeCard(selectedCardId);
+});
