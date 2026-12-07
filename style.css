@@ -232,9 +232,13 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 
 input.need { outline: 2px solid #e03131; background: #fff5f5; }
 
-.fav-filter { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 6px 2px 2px; cursor: pointer; }
+.search-row { display: flex; gap: 6px; align-items: center; }
+.search-row input { flex: 1; min-width: 0; }
+.fav-toggle { flex: none; width: 36px; height: 34px; border: 1px solid #ced4da; border-radius: 8px; background: #fff; color: #868e96; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+.fav-toggle:hover { border-color: #fa5252; color: #fa5252; }
+.fav-toggle[aria-pressed="true"] { background: #fff0f3; border-color: #fa5252; color: #e03131; }
 .eq-item { position: relative; }
 .eq-item .name { padding-right: 26px; }
-.eq-item .fav { position: absolute; top: 6px; right: 8px; background: none; border: none; padding: 0 2px; font-size: 17px; line-height: 1; color: #adb5bd; cursor: pointer; }
-.eq-item .fav.on { color: #f59f00; }
-.eq-item .fav:hover { color: #f08c00; }
+.eq-item .fav { position: absolute; top: 6px; right: 8px; background: none; border: none; padding: 0 2px; font-size: 18px; line-height: 1; color: #ced4da; cursor: pointer; }
+.eq-item .fav.on { color: #e03131; }
+.eq-item .fav:hover { color: #fa5252; }

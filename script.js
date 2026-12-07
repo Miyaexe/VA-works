@@ -176,7 +176,8 @@ async function loadEquipment() {
 function renderLibrary() {
   const q = $("#eq-search").value.trim().toLowerCase();
   const cat = $("#eq-category").value;
-  const favOnly = $("#eq-fav-only").checked;
+  const favOnly = $("#eq-fav-only").getAttribute("aria-pressed") === "true";
+  $("#eq-fav-only").textContent = favOnly ? "♥" : "♡";
   const favs = new Set(settings.favorites);
   const ul = $("#eq-list");
   ul.innerHTML = "";
@@ -188,7 +189,7 @@ function renderLibrary() {
       (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
   );
   if (!items.length) {
-    ul.append(h("li", { class: "empty" }, equipmentList.length ? (favOnly ? "お気に入りの機材がありません(★で追加できます)" : "該当する機材がありません") : "機材がまだ登録されていません"));
+    ul.append(h("li", { class: "empty" }, equipmentList.length ? (favOnly ? "お気に入りの機材がありません(♡で追加できます)" : "該当する機材がありません") : "機材がまだ登録されていません"));
     return;
   }
   let lastGroup = null;
@@ -208,7 +209,7 @@ function renderLibrary() {
       h(
         "li",
         { class: "eq-item" },
-        h("button", { class: "fav" + (favs.has(eq.id) ? " on" : ""), title: "お気に入り", "aria-pressed": favs.has(eq.id) ? "true" : "false", onClick: () => toggleFavorite(eq) }, favs.has(eq.id) ? "★" : "☆"),
+        h("button", { class: "fav" + (favs.has(eq.id) ? " on" : ""), title: "お気に入り", "aria-pressed": favs.has(eq.id) ? "true" : "false", onClick: () => toggleFavorite(eq) }, favs.has(eq.id) ? "♥" : "♡"),
         h("div", { class: "name" }, eq.name),
         h("div", { class: "sub" }, [eq.maker, eq.category, eq.power_w ? eq.power_w + " W" : null].filter(Boolean).join(" ・ ")),
         h(
@@ -1964,7 +1965,11 @@ $("#event-name").addEventListener("input", (e) => { e.target.classList.remove("n
 $("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
-$("#eq-fav-only").addEventListener("change", renderLibrary);
+$("#eq-fav-only").addEventListener("click", (e) => {
+  const b = e.currentTarget;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  renderLibrary();
+});
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
 // 保存ボタン: メモ入力欄(30字まで)を出してから保存する
 $("#btn-save").addEventListener("click", () => {
