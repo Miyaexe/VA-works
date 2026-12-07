@@ -1821,10 +1821,6 @@ function updateDestUI() {
   document.querySelectorAll('input[name="export-dest"]').forEach((r) => { r.checked = r.value === settings.exportDest; });
   $("#folder-name").textContent = settings.folderName ? "選択中: " + settings.folderName : "フォルダは未選択です";
   $("#btn-pick-folder").disabled = !HAS_FOLDER_API;
-  $("#folder-note").textContent = HAS_FOLDER_API
-    ? "「フォルダを選ぶ」で、パソコンの保存先(エクスプローラーのフォルダ)を指定します。"
-    : "このブラウザではフォルダの指定ができません。Chrome / Edge をお使いください。";
-  $("#drive-note").textContent = "";
   document.querySelector('input[name="export-dest"][value="drive"]').disabled = !DRIVE_READY;
 }
 

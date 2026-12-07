@@ -213,7 +213,6 @@
             <label><input type="radio" name="save-mode" value="manual"> 手動保存のみ</label>
             <label><input type="radio" name="save-mode" value="auto10"> 10分ごとに自動保存</label>
             <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>
-            <p class="muted">自動保存は、ログイン中で未保存の変更があるときだけ行います。保存のたびにバージョンが +1 されます。</p>
           </section>
         </div>
         <div data-pane="output" hidden>
@@ -221,24 +220,19 @@
             <h3>出力形式</h3>
             <label><input type="radio" name="export-format" value="png"> PNG(画像)</label>
             <label><input type="radio" name="export-format" value="pdf"> PDF(横向き)</label>
-            <p class="muted">上部の「出力」ボタンで、ここで選んだ形式で書き出します。</p>
           </section>
           <section class="set-sec">
             <h3>出力サイズ</h3>
             <label><input type="radio" name="export-size" value="A2"> A2(594×420mm・横)</label>
             <label><input type="radio" name="export-size" value="A3"> A3(420×297mm・横)</label>
             <label><input type="radio" name="export-size" value="A4"> A4(297×210mm・横)</label>
-            <p class="muted">PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。</p>
           </section>
           <section class="set-sec">
             <h3>出力先</h3>
             <label><input type="radio" name="export-dest" value="download"> ダウンロード(ブラウザの標準。PDFは印刷画面から保存)</label>
             <label><input type="radio" name="export-dest" value="folder"> パソコンのフォルダ(エクスプローラー)に直接保存</label>
             <div class="dest-row"><button type="button" id="btn-pick-folder">フォルダを選ぶ</button><span id="folder-name" class="muted"></span></div>
-            <p id="folder-note" class="muted"></p>
             <label><input type="radio" name="export-dest" value="drive"> Google ドライブに保存(現在準備中)</label>
-            <p id="drive-note" class="muted"></p>
-            <p class="muted">フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、選んだサイズのPDFファイルとして直接保存します。</p>
           </section>
         </div>
       </div>
