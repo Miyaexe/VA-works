@@ -132,7 +132,6 @@
     <form id="save-form" method="dialog">
       <h2>保存</h2>
       <label>メモ(任意・30字まで) <input id="save-note" type="text" maxlength="30" placeholder="例: 配線を修正した" autocomplete="off"></label>
-      <p class="muted">メモは、この保存の版に付きます。「開く」→「履歴」で見られます。</p>
       <div class="dialog-actions">
         <button type="button" id="save-cancel">キャンセル</button>
         <button type="submit" id="save-ok" class="primary">保存</button>
@@ -160,7 +159,6 @@
     <section class="open-file">
       <button type="button" id="btn-open-file" class="primary">パソコンのファイルから開く(.vawk)</button>
       <input type="file" id="vawk-input" accept=".vawk" hidden>
-      <p class="muted">「ファイル保存」で作った .vawk ファイルを、エクスプローラーから選んで開きます。</p>
     </section>
     <h3>クラウドに保存したプロジェクト</h3>
     <div id="projects-list"></div>
@@ -188,11 +186,9 @@
             <h3>言語</h3>
             <label><input type="radio" name="lang" value="ja"> 日本語 (Japanese)</label>
             <label><input type="radio" name="lang" value="en"> English</label>
-            <p class="muted">表示する言語を選びます。</p>
           </section>
         </div>
         <div data-pane="account" hidden>
-          <p id="acct-out" class="muted">ログインすると、ユーザー名とパスワードを変更できます。</p>
           <div id="acct-in" hidden>
             <section class="set-sec">
               <h3>ユーザー名の変更</h3>

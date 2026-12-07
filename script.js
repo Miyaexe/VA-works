@@ -360,11 +360,7 @@ function renderInspector() {
   if (!card) {
     const total = project.cards.reduce((s, c) => s + (Number(c.equipment.power_w) || 0), 0);
     box.append(h("h2", {}, "シート上の機材 (" + project.cards.length + "台)"));
-    if (!project.cards.length) {
-      box.append(
-        h("p", { class: "muted" }, "左のライブラリで「＋ シートに追加」を押すと、ここに機材が並びます。カードをクリックすると、解像度・アクセサリー・接続先を登録できます。")
-      );
-    } else {
+    if (project.cards.length) {
       const ul = h("ul", { class: "sheet-list" });
       project.cards.forEach((c) =>
         ul.append(
@@ -492,7 +488,6 @@ function connectionSection(card) {
   // --- 新しい接続 ---
   const others = project.cards.filter((c) => c.id !== card.id);
   if (!others.length) {
-    sec.append(h("p", { class: "muted" }, "接続するには、シートにもう1台機材を追加してください。"));
     return sec;
   }
   // この機材側は出力できる空きポートだけ(接続先は INPUT を持つ機材だけ)
@@ -1827,7 +1822,6 @@ function updateDestUI() {
 
 // ---------- アカウント(ユーザー名・パスワード・言語) ----------
 function updateAccountUI() {
-  $("#acct-out").hidden = !!user;
   $("#acct-in").hidden = !user;
   $("#acct-cur").textContent = displayName();
   document.querySelectorAll('input[name="lang"]').forEach((r) => { r.checked = r.value === settings.lang; });
