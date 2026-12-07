@@ -195,6 +195,9 @@ function simplifyPoints(pts) {
 let WIRE_PTS = {};
 let CANVAS_BOUNDS = { x0: 0, y0: 0, x1: ART_W, y1: ART_H };
 let lastRoutePts = {};
+// 前回引いた線の経路。つなぎ先の位置が変わっておらず、カードにも当たっていなければ、そのまま使い続ける
+// (カードの大きさを変えたときなどに、関係のない線まで引き直されて動いてしまうのを防ぐ)
+let ROUTE_CACHE = {};
 
 // 折れ線がカードの内側を通るか(カードの縁に沿う・ポートから出るだけなら通らない扱い)
 function ptsHitCards(pts, rects) {
@@ -214,6 +217,7 @@ function ptsInBounds(pts) {
 
 function routeConnections(project, layouts, pointOf) {
   lastRoutePts = {};
+  if (!project.connections.length) ROUTE_CACHE = {};
   const out = {};
   const M = ROUTE_MARGIN, B = ROUTE_BOUNDS, EPS = 0.01;
 
@@ -246,6 +250,17 @@ function routeConnections(project, layouts, pointOf) {
   if (!jobs.length) return out;
   jobs.sort((p, q) => p.dist - q.dist); // 近い線から先に通り道を取る
 
+  // 前回の経路が使えるか調べる(両端の位置・向きが同じで、カードや端に当たらない)
+  const fresh = {};
+  jobs.forEach((j) => {
+    j.key = [j.a.x, j.a.y, j.a.side, j.b.x, j.b.y, j.b.side].join(",");
+    const c = ROUTE_CACHE[j.id];
+    if (!c || c.key !== j.key || c.pts.length < 2) return;
+    const chk = c.pts.slice();
+    chk[0] = j.S; chk[chk.length - 1] = j.E; // 余白の内側から出るポート直後の部分は調べない
+    if (!ptsHitCards(chk, rects) && ptsInBounds(chk)) j.reuse = c.pts;
+  });
+
   // 線を通せる位置の候補(出入口の座標・カードの外側のレーン・シートの端)
   const half = (v) => Math.round(v * 2) / 2;
   // 出入口の座標は必ず入れる。レーンなどの候補は、すでにある線から ROUTE_MIN_GAP 以内なら入れない
@@ -261,6 +276,7 @@ function routeConnections(project, layouts, pointOf) {
   };
   const addX = maybe(xs0, B.x0, B.x1), addY = maybe(ys0, B.y0, B.y1);
   jobs.forEach((j) => { mustX(j.S.x); mustX(j.E.x); mustY(j.S.y); mustY(j.E.y); });
+  jobs.forEach((j) => { if (j.reuse) j.reuse.forEach((p) => { mustX(p.x); mustY(p.y); }); });
   jobs.forEach((j) => addX((j.S.x + j.E.x) / 2));
   ROUTE_LANES.forEach((l) =>
     rects.forEach((r) => {
@@ -312,6 +328,38 @@ function routeConnections(project, layouts, pointOf) {
   };
   jobs.forEach((j) => { markStub(j.a, j.S, j.fam); markStub(j.b, j.E, j.fam); });
 
+  // 前回の経路をそのまま使う線も、通り道として使用済みにする(ほかの線がよける)
+  jobs.forEach((j) => {
+    if (!j.reuse) return;
+    const P = j.reuse, fam = j.fam;
+    for (let k = 0; k + 1 < P.length; k++) {
+      const p = P[k], q = P[k + 1];
+      if (Math.abs(p.y - q.y) < EPS) {
+        const jj = yi.get(half(p.y)); if (jj === undefined) continue;
+        const lo = Math.min(p.x, q.x), hi = Math.max(p.x, q.x);
+        for (let i = 0; i < nx; i++) {
+          if (xs[i] > lo - EPS && xs[i] < hi + EPS) {
+            if (xs[i] > lo + EPS && xs[i] < hi - EPS) nst[jj * nx + i] = nst[jj * nx + i] || fam;
+            if (i + 1 < nx && xs[i + 1] < hi + EPS) huse[jj * (nx - 1) + i] = fam;
+          }
+        }
+      } else if (Math.abs(p.x - q.x) < EPS) {
+        const ii = xi.get(half(p.x)); if (ii === undefined) continue;
+        const lo = Math.min(p.y, q.y), hi = Math.max(p.y, q.y);
+        for (let jj = 0; jj < ny; jj++) {
+          if (ys[jj] > lo - EPS && ys[jj] < hi + EPS) {
+            if (ys[jj] > lo + EPS && ys[jj] < hi - EPS) nst[jj * nx + ii] = nst[jj * nx + ii] || fam;
+            if (jj + 1 < ny && ys[jj + 1] < hi + EPS) vuse[ii * (ny - 1) + jj] = fam;
+          }
+        }
+      }
+    }
+    for (let k = 1; k + 1 < P.length; k++) {
+      const ii = xi.get(half(P[k].x)), jj = yi.get(half(P[k].y));
+      if (ii !== undefined && jj !== undefined) ntn[jj * nx + ii] = fam;
+    }
+  });
+
   // A* 探索(状態 = 格子の点 × 進んでいる向き。向きを変えるとコスト加算)
   const N = nx * ny * 4;
   const g = new Float64Array(N);
@@ -322,6 +370,12 @@ function routeConnections(project, layouts, pointOf) {
   let gen = 0;
 
   jobs.forEach((job) => {
+    if (job.reuse) {
+      lastRoutePts[job.id] = job.reuse;
+      out[job.id] = roundedPath(job.reuse, 8);
+      fresh[job.id] = { key: job.key, pts: job.reuse };
+      return;
+    }
     const si = xi.get(half(job.S.x)), sj = yi.get(half(job.S.y));
     const ei = xi.get(half(job.E.x)), ej = yi.get(half(job.E.y));
     if (si === undefined || sj === undefined || ei === undefined || ej === undefined) return;
@@ -443,7 +497,9 @@ function routeConnections(project, layouts, pointOf) {
     const pts = simplifyPoints([{ x: job.a.x, y: job.a.y }].concat(nodes, [{ x: job.b.x, y: job.b.y }]));
     lastRoutePts[job.id] = pts;
     out[job.id] = roundedPath(pts, 8);
+    fresh[job.id] = { key: job.key, pts: pts };
   });
+  ROUTE_CACHE = fresh;
   return out;
 }
 
