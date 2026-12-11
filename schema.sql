@@ -130,3 +130,9 @@ drop policy if exists "user_settings_update_own" on public.user_settings;
 create policy "user_settings_update_own" on public.user_settings for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 revoke all on public.user_settings from anon, authenticated;
 grant select, insert, update on public.user_settings to authenticated;
+
+-- ⑧ 負荷テストで見つかった指摘への対応(RLS の auth.uid() を (select auth.uid()) に、外部キーに索引)
+create index if not exists custom_options_created_by_idx on public.custom_options (created_by);
+create index if not exists equipment_created_by_idx on public.equipment (created_by);
+create index if not exists projects_user_id_idx on public.projects (user_id);
+-- ※ 既存の各ポリシーは auth.uid() を (select auth.uid()) に書き換え済み(本番に適用済み)

@@ -11,6 +11,7 @@ const svg = $("#artboard");
 // ---------- 状態 ----------
 let user = null;
 let equipmentList = [];
+let equipmentLoaded = false;
 let project = newProject();
 let selectedCardId = null;
 let zoom = 0.7;
@@ -164,13 +165,26 @@ async function loadEquipment() {
   }
   // カテゴリの並び順(CATEGORIES の順)→ 製品名の順。一覧にないカテゴリは最後
   const catIndex = (c) => (CATEGORIES.indexOf(c) === -1 ? 999 : CATEGORIES.indexOf(c));
+  equipmentLoaded = true;
   equipmentList = (data || []).sort((a, b) => catIndex(a.category) - catIndex(b.category) || a.name.localeCompare(b.name, "ja"));
   const acc = $("#acc-list");
   acc.innerHTML = "";
   equipmentList
     .filter((e) => /Accessories/.test(e.category))
     .forEach((e) => acc.append(h("option", { value: e.name })));
+  pruneFavorites();
   renderLibrary();
+}
+
+// 削除された機材のお気に入りを整理する(機材一覧の読み込みに成功しているときだけ)
+function pruneFavorites() {
+  if (!equipmentLoaded || !user) return;
+  const ids = new Set(equipmentList.map((e) => e.id));
+  const kept = settings.favorites.filter((id) => ids.has(id));
+  if (kept.length !== settings.favorites.length) {
+    settings.favorites = kept;
+    storeSettings();
+  }
 }
 
 function renderLibrary() {
@@ -242,7 +256,6 @@ async function deleteEquipment(eq) {
 
 // ---------- シート操作 ----------
 function addCard(eq) {
-  const n = project.cards.length;
   const card = {
     id: uid(),
     name: eq.name,
@@ -254,16 +267,31 @@ function addCard(eq) {
       power_w: eq.power_w == null ? null : Number(eq.power_w),
       ports: JSON.parse(JSON.stringify(eq.ports || [])),
     },
-    x: 30 + (n % 5) * (CARD_W + 30),
-    y: 30 + Math.floor(n / 5) * 280,
+    x: 30,
+    y: 30,
     resolution: "",
     fps: "",
     accessories: [],
   };
+  placeNewCard(card);
   project.cards.push(card);
   selectedCardId = card.id;
   markDirty();
   render();
+}
+
+// 新しいカードは、ほかのカードと重ならない最初の空き場所(左上から、右へ・下へ)に置く
+function placeNewCard(card) {
+  const L = layoutCard(card);
+  const GAP = 24;
+  const rects = project.cards.map((c) => { const l = layoutCard(c); return { x0: c.x - GAP, y0: c.y - GAP, x1: c.x + l.w + GAP, y1: c.y + l.h + GAP }; });
+  for (let y = 30; y <= 3000; y += 30) {
+    for (let k = 0; k < 5; k++) {
+      const x = 30 + k * (L.w + 30);
+      if (!rects.some((r) => x < r.x1 && x + L.w > r.x0 && y < r.y1 && y + L.h > r.y0)) { card.x = x; card.y = y; return; }
+    }
+  }
+  card.x = 30; card.y = 30 + project.cards.length * 30;
 }
 
 function removeCard(id) {
@@ -1517,7 +1545,15 @@ async function buildPdf(canvas) {
 }
 
 function outputFileName(ext) {
-  const base = (project.eventName || "va-works").replace(/[\\/:*?"<>|]/g, "_");
+  // 改行などの制御文字・使えない記号を除き、前後の空白と末尾のドットを取り、長すぎる名前は切る
+  let base = String(project.eventName || "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .replace(/[. ]+$/, "");
+  if (!base) base = "va-works";
   return base + "_Ver" + (project.version || 0) + "." + ext;
 }
 
@@ -1788,6 +1824,7 @@ async function syncAccountSettings() {
   if (error) { settingsUserId = null; return; }
   if (data && data.data) {
     readSettingsObj(data.data);
+    pruneFavorites();
     storeSettingsLocalOnly();
     refreshSettingsUI();
   } else {
@@ -2162,6 +2199,47 @@ async function saveVawkFile() {
   toast("「" + name + "」をダウンロードしました");
 }
 
+// 読み込んだデータを点検して、壊れた部分(機材情報のないカード・存在しないカードへの接続など)を取り除く
+function sanitizeVawk(o) {
+  const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  const str = (v) => (typeof v === "string" ? v : "");
+  const cards = [];
+  const seen = new Set();
+  (o.cards || []).slice(0, 500).forEach((c) => {
+    if (!c || typeof c !== "object" || !c.equipment || typeof c.equipment !== "object") return;
+    const ports = (Array.isArray(c.equipment.ports) ? c.equipment.ports : [])
+      .filter((p) => p && typeof p === "object")
+      .slice(0, 100)
+      .map((p) => Object.assign({}, p, { qty: Math.min(64, Math.max(1, parseInt(p.qty, 10) || 1)) }));
+    let id = typeof c.id === "string" && c.id && !seen.has(c.id) ? c.id : uid();
+    seen.add(id);
+    const card = Object.assign({}, c, {
+      id: id,
+      name: str(c.name).slice(0, 200) || str(c.equipment.name).slice(0, 200),
+      equipment: Object.assign({}, c.equipment, { name: str(c.equipment.name).slice(0, 200), ports: ports }),
+      x: clamp(num(c.x, 30), -CANVAS_LIMIT, CANVAS_LIMIT),
+      y: clamp(num(c.y, 30), -CANVAS_LIMIT, CANVAS_LIMIT),
+      accessories: Array.isArray(c.accessories) ? c.accessories : [],
+    });
+    if (num(c.w, 0) > 0) card.w = c.w; else delete card.w;
+    if (num(c.h, 0) > 0) card.h = c.h; else delete card.h;
+    cards.push(card);
+  });
+  const ids = new Set(cards.map((c) => c.id));
+  const used = new Set();
+  const conns = [];
+  (o.connections || []).slice(0, 2000).forEach((cn) => {
+    if (!cn || !cn.from || !cn.to || !ids.has(cn.from.card) || !ids.has(cn.to.card)) return;
+    const fc = cards.find((c) => c.id === cn.from.card), tc = cards.find((c) => c.id === cn.to.card);
+    if (!portOf(fc, cn.from.port) || !portOf(tc, cn.to.port)) return;
+    const kt = cn.to.card + ":" + cn.to.port;
+    if (used.has(kt)) return; // 同じ入力に2本はつながらない
+    used.add(kt);
+    conns.push(Object.assign({}, cn, { id: typeof cn.id === "string" && cn.id ? cn.id : uid() }));
+  });
+  return { cards: cards, connections: conns };
+}
+
 async function openVawkFile(file) {
   let o;
   try {
@@ -2172,14 +2250,16 @@ async function openVawkFile(file) {
   if (!o || o.app !== VAWK_APP || !Array.isArray(o.cards) || !Array.isArray(o.connections)) {
     return toast("ファイルを読み込めませんでした(.vawk ファイルではありません)");
   }
+  const clean = sanitizeVawk(o);
+  if (!clean) return toast("ファイルを読み込めませんでした(配線図のデータが壊れています)");
   if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
   project = {
     id: null, // クラウドとは別の、新しいプロジェクトとして開く
-    eventName: String(o.eventName || ""),
-    author: String(o.author || ""),
+    eventName: String(o.eventName || "").slice(0, 100),
+    author: String(o.author || "").slice(0, 100),
     version: 0,
-    cards: o.cards,
-    connections: o.connections,
+    cards: clean.cards,
+    connections: clean.connections,
   };
   selectedCardId = null;
   $("#event-name").value = project.eventName;
