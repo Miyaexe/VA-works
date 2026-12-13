@@ -117,17 +117,41 @@
     );
   }
 
+  // 公開時の「画面」の記録: アプリ全体(操作画面そのもの)を撮る。撮れなかったときは配線図のシートだけを記録する。
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const t = document.createElement("script");
+      t.src = src; t.onload = resolve; t.onerror = () => reject(new Error("読み込めません"));
+      document.head.append(t);
+    });
+  }
+
+  function shrink(canvas, w) {
+    const h = Math.round((canvas.height / canvas.width) * w);
+    const s = document.createElement("canvas");
+    s.width = w; s.height = h;
+    const g = s.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+    g.drawImage(canvas, 0, 0, w, h);
+    return s.toDataURL("image/jpeg", 0.72);
+  }
+
   async function captureScreen() {
+    // アプリ全体(UI)
+    try {
+      if (typeof window.html2canvas !== "function") await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+      const wasOpen = dlg.open;
+      if (wasOpen) dlg.close(); // 公開画面そのものは写さない
+      try {
+        const c = await window.html2canvas(document.body, { backgroundColor: "#ffffff", scale: 1, logging: false, useCORS: true, width: window.innerWidth, height: window.innerHeight, windowWidth: window.innerWidth, windowHeight: window.innerHeight });
+        return shrink(c, 1100);
+      } finally {
+        if (wasOpen && !dlg.open) dlg.showModal();
+      }
+    } catch (e) { /* 配線図だけの記録に切り替える */ }
     try {
       if (typeof renderCanvas !== "function") return null;
-      const c = await renderCanvas();
-      const w = 960, h = Math.round((c.height / c.width) * w);
-      const s = document.createElement("canvas");
-      s.width = w; s.height = h;
-      const g = s.getContext("2d");
-      g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
-      g.drawImage(c, 0, 0, w, h);
-      return s.toDataURL("image/jpeg", 0.72);
+      return shrink(await renderCanvas(), 960);
     } catch (e) {
       return null;
     }
@@ -156,6 +180,7 @@
       if (!ok) return;
       go.disabled = true;
       msg.textContent = "公開しています...(画面の記録を作成中)";
+        await new Promise((r) => setTimeout(r, 50));
       try {
         const screenshot = await captureScreen();
         await call({ action: "publish", version: verIn.value, notes: notes.value, screenshot });

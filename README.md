@@ -108,3 +108,5 @@ git push -u origin main
 - **ロールバック**: 履歴の「この版に戻す」で、公開用サイトをその版の内容に戻せます(開発用は変わりません)。戻した記録も履歴に残ります。
 - **仕組み**: 反映は Supabase の Edge Function「publish」が GitHub を操作して行います。管理者は `admins` テーブルの利用者だけです。
 - **最初の設定(1回だけ)**: GitHub で、このリポジトリ(Miyaexe/va-works)の Contents を「Read and write」にした fine-grained トークンを作り、Supabase の Edge Functions → Secrets に `GITHUB_TOKEN` という名前で登録してください。
+
+公開時に記録される「画面」は、アプリ全体(操作画面)のスクリーンショットです(撮れない場合は配線図のシートを記録します)。
