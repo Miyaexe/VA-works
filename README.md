@@ -125,7 +125,8 @@ Web 版と同じ画面を、Windows のアプリとして使えます(`desktop/`
 
 ### インストーラーの作り方・配布(GitHub Releases)
 
-1. GitHub のリポジトリで「Actions」→「Windows インストーラーを作る」→「Run workflow」を押し、バージョン(例: `1.0.0`)を入れます(`desktop-v1.0.0` のようなタグを push しても作られます。このワークフローは `main` に反映されたあとで「Run workflow」に出ます)
+0. 自動: 「公開」ボタンで main に反映されて画面ファイルが変わると、自動でインストーラーが作られ、Releases に `1.0.<番号>` として載ります(手作業は不要です)
+1. 手動で作るとき: GitHub のリポジトリで「Actions」→「Windows インストーラーを作る」→「Run workflow」を押し、バージョン(例: `1.0.0`)を入れます(`desktop-v1.0.0` のようなタグを push しても作られます。このワークフローは `main` に反映されたあとで「Run workflow」に出ます)
 2. 数分後、リポジトリの「Releases」に `VA-works-Setup-1.0.0.exe` が載ります。これを配ればインストールできます
 3. 自分のパソコンで作るとき: `cd desktop && npm install && npm run dist`(`desktop/dist/` にできます)。試しに起動するだけなら `npm start`
 

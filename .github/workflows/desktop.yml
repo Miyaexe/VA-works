@@ -12,6 +12,20 @@ on:
   push:
     tags:
       - "desktop-v*"
+    # 公開(main への反映)で画面が変わったときは、自動でインストーラーを作り直して Releases に載せる(バージョンは 1.0.<実行番号>)
+    branches:
+      - main
+    paths:
+      - "desktop/**"
+      - "index.html"
+      - "style.css"
+      - "config.js"
+      - "constants.js"
+      - "i18n.js"
+      - "desktop.js"
+      - "diagram.js"
+      - "xlsx.js"
+      - "script.js"
 
 permissions:
   contents: write
@@ -30,7 +44,9 @@ jobs:
         id: ver
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#desktop-v}"; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="${{ github.event.inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then V="${GITHUB_REF_NAME#desktop-v}"
+          else V="1.0.${{ github.run_number }}"; fi
           V="${V#v}"
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
