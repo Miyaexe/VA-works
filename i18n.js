@@ -4,7 +4,7 @@ const I18N_EXACT = {
   "VA-works 配線図作成": "VA-works Wiring Diagram",
   "メモ(任意・30字まで)": "Note (optional, max 30 chars)", "例: 配線を修正した": "e.g. Fixed wiring",
   "メモは、この保存の版に付きます。「開く」→「履歴」で見られます。": "The note is attached to this saved version. See it under Open → History.",
-  "イベント名": "Event name", "作成者": "Author", "● 未保存の変更": "● Unsaved changes",
+  "イベント名": "Event name", "会場名": "Venue", "会場: ": "Venue: ", "作成者": "Author", "● 未保存の変更": "● Unsaved changes",
   "新規": "New", "開く": "Open", "保存": "Save", "出力": "Export", "設定": "Settings",
   "機材ライブラリ": "Equipment library", "＋ 機材登録": "+ Add equipment",
   "製品名・メーカーで検索": "Search by name / maker", "すべてのカテゴリ": "All categories",
@@ -28,7 +28,7 @@ const I18N_EXACT = {
     "Please set the Supabase URL and anon key in config.js (see README). Equipment registration and saving are unavailable until then.",
   "ファイル保存": "Save file", "パソコンに .vawk ファイルとして保存": "Save to this computer as a .vawk file", "パソコンのファイルから開く(.vawk)": "Open from a file on this computer (.vawk)", "「ファイル保存」で作った .vawk ファイルを、エクスプローラーから選んで開きます。": "Pick a .vawk file made with “Save file” from your file explorer.", "クラウドに保存したプロジェクト": "Projects saved in the cloud", "ログインすると、クラウドに保存したプロジェクトも開けます。": "Sign in to also open projects saved in the cloud.", "ファイルを読み込めませんでした(.vawk ファイルではありません)": "Couldn't read the file (not a .vawk file)",
   "お気に入りだけ表示": "Show favorites only", "お気に入りの機材がありません(♡で追加できます)": "No favorite equipment (add with ♡)", "お気に入り": "Favorite",
-  "アカウント": "Account", "出力サイズ": "Export size", "PDF(横向き)": "PDF (landscape)", "A2(594×420mm・横)": "A2 (594×420 mm, landscape)", "A3(420×297mm・横)": "A3 (420×297 mm, landscape)", "A4(297×210mm・横)": "A4 (297×210 mm, landscape)", "PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。": "Changes the PDF paper size and the PNG pixel size. The layout is the same at every size.", "出力形式": "Export format", "出力先": "Export destination", "保存設定": "Save settings",
+  "アカウント": "Account", "出力サイズ": "Export size", "PDF(横向き)": "PDF (landscape)", "A2(594×420mm・横)": "A2 (594×420 mm, landscape)", "A3(420×297mm・横)": "A3 (420×297 mm, landscape)", "A4(297×210mm・横)": "A4 (297×210 mm, landscape)", "PDFの用紙サイズと、PNGの大きさ(画素数)が変わります。配線図の中身は、どのサイズでも同じ配置です。": "Changes the PDF paper size and the PNG pixel size. The layout is the same at every size.", "出力形式": "Export format", "出力先": "Export destination", "保存設定": "Save settings", "自動保存": "Auto-save", "保存先": "Save to", "クラウド": "Cloud", "ファイル(.vawk)": "File (.vawk)",
   "手動保存のみ": "Manual save only", "10分ごとに自動保存": "Auto-save every 10 min", "30分ごとに自動保存": "Auto-save every 30 min",
   "自動保存は、ログイン中で未保存の変更があるときだけ行います。保存のたびにバージョンが +1 されます。":
     "Auto-save runs only while logged in and when there are unsaved changes. Each save increases the version by 1.",
@@ -218,6 +218,7 @@ function i18nStart() {
       else m.addedNodes.forEach(i18nNode);
     });
     i18nObserver.observe(document.body, I18N_OPTS);
+    fitButtonsSoon();
   });
   i18nObserver.observe(document.body, I18N_OPTS);
 }
@@ -230,8 +231,75 @@ function setLanguage(lang) {
   i18nNode(document.body);
   document.title = I18N_LANG === "en" ? tr("VA-works 配線図作成") : "VA-works 配線図作成";
   if (i18nObserver) i18nObserver.observe(document.body, I18N_OPTS);
+  fitButtonsSoon();
 }
 
 // 確認ダイアログの文言も切り替える
 const i18nConfirm = window.confirm.bind(window);
 window.confirm = (m) => i18nConfirm(tr(m));
+
+// ---------- 言語を切り替えてもボタンの大きさが変わらないようにする ----------
+// English のときは、日本語のときと同じ幅にそろえ、入りきらない文字は大きさ(font-size)を小さくして収める。
+function jaTextOf(el) {
+  let ja = "", changed = false;
+  const walk = (n) => {
+    if (n.nodeType === 3) {
+      if (I18N_ORIG.has(n)) { ja += I18N_ORIG.get(n); changed = true; } else ja += n.nodeValue;
+    } else if (n.nodeType === 1) n.childNodes.forEach(walk);
+  };
+  walk(el);
+  return changed ? ja : null;
+}
+
+function fitButtons() {
+  const btns = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null);
+  // 1) 前回の調整を戻し、日本語での幅を測る(読み取りだけをまとめて行う)
+  btns.forEach((b) => { b.style.width = ""; b.style.fontSize = ""; b.style.whiteSpace = ""; b.style.overflow = ""; b.style.height = ""; b.style.paddingLeft = ""; b.style.paddingRight = ""; });
+  const jobs = [];
+  if (I18N_LANG === "en") {
+    btns.forEach((b) => {
+      const ja = jaTextOf(b);
+      if (ja === null) return;
+      const c = b.cloneNode(false);
+      c.removeAttribute("id");
+      c.style.cssText = "position:absolute;visibility:hidden;width:auto;white-space:nowrap;left:0;top:0;";
+      c.textContent = ja;
+      b.parentNode.insertBefore(c, b);
+      const cr = c.getBoundingClientRect();
+      const cs = getComputedStyle(b), ps = getComputedStyle(b.parentNode);
+      // 幅が周りの配置で決まるボタン(横いっぱいに広がる・等分される)は幅を固定せず、文字だけ収める
+      const layoutWidth = parseFloat(cs.flexGrow) > 0 || ps.flexDirection === "column" || ps.display === "grid";
+      jobs.push({ b, c, w: cr.width, h: cr.height, grow: layoutWidth });
+    });
+    jobs.forEach((j) => j.c.remove());
+    // 2) 幅をそろえてから、はみ出す分だけ文字を小さくする
+    jobs.forEach((j) => {
+      j.b.style.whiteSpace = "nowrap"; j.b.style.overflow = "hidden";
+      if (!j.grow) j.b.style.width = j.w + "px";
+      j.b.style.height = j.h + "px";
+    });
+    // 文字がはみ出す分だけ、まず左右の余白を詰め、それでも足りなければ文字を小さくする
+    jobs.forEach((j) => {
+      if (j.b.scrollWidth > j.b.clientWidth + 0.5) { j.b.style.paddingLeft = "4px"; j.b.style.paddingRight = "4px"; }
+    });
+    jobs.forEach((j) => {
+      let fs = parseFloat(getComputedStyle(j.b).fontSize);
+      while (j.b.scrollWidth > j.b.clientWidth + 0.5 && fs > 9) { fs -= 0.5; j.b.style.fontSize = fs + "px"; }
+    });
+  }
+}
+
+let fitQueued = false;
+function fitButtonsSoon() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    if (i18nObserver) i18nObserver.disconnect();
+    try { fitButtons(); } finally { if (i18nObserver) i18nObserver.observe(document.body, I18N_OPTS); }
+  });
+}
+(function () {
+  const sm = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { const r = sm.apply(this, arguments); fitButtonsSoon(); return r; };
+})();

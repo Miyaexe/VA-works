@@ -20,7 +20,7 @@ let dirty = false;
 let saving = false;
 
 function newProject() {
-  return { id: null, eventName: "", venue: "", author: "", version: 0, cards: [], connections: [] };
+  return { id: null, source: null, fileHandle: null, fileName: "", eventName: "", venue: "", author: "", version: 0, cards: [], connections: [] };
 }
 
 // ---------- 小さな道具 ----------
@@ -1324,6 +1324,7 @@ function updateUserUI() {
 async function signOut() {
   await sb.auth.signOut();
   project.id = null;
+  if (project.source === "cloud") project.source = null;
   project.version = 0;
   draw();
   toast("ログアウトしました");
@@ -1333,7 +1334,12 @@ async function signOut() {
 // opts.auto === true のときは自動保存(ログイン中・未保存の変更があるときだけ、黙って保存する)
 // Ver.1(最初の保存)は、イベント名が必須
 function needsEventName() {
-  return !project.id && !String(project.eventName || "").trim();
+  return !project.id && project.source !== "file" && !String(project.eventName || "").trim();
+}
+
+// このプロジェクトの保存先: 新規のときは「保存」設定、開いたプロジェクトはその元(クラウド→クラウド、.vawk→.vawk)
+function currentSaveTarget() {
+  return project.source || settings.saveTarget;
 }
 function askEventName() {
   toast("Ver.1 を保存するには、イベント名を入力してください");
@@ -1345,6 +1351,7 @@ function askEventName() {
 async function saveProject(opts) {
   const auto = !!(opts && opts.auto === true);
   if (needsEventName()) { if (!auto) askEventName(); return; }
+  if (currentSaveTarget() !== "cloud") return; // 自動保存はクラウドのプロジェクトだけ
   if (auto) {
     if (!sb || !user || saving || !dirty) return;
   } else if (!requireLogin() || saving) {
@@ -1379,6 +1386,7 @@ async function saveProject(opts) {
     if (e2) toast("履歴の保存に失敗しました: " + e2.message);
     else toast(auto ? "自動保存しました(Ver." + nextVersion + ")" : "Ver." + nextVersion + " を保存しました");
     project.version = nextVersion;
+    project.source = "cloud";
     dirty = false;
     draw();
   } finally {
@@ -1391,6 +1399,9 @@ function applyProjectData(row, version) {
   const d = row.data || {};
   project = {
     id: row.project_id || row.id,
+    source: "cloud",
+    fileHandle: null,
+    fileName: "",
     eventName: row.event_name || "",
     venue: String(d.venue || ""),
     author: row.author || "",
@@ -1504,6 +1515,7 @@ async function deleteProject(p) {
   if (error) return toast("削除に失敗しました: " + error.message);
   if (project.id === p.id) {
     project.id = null;
+    project.source = null;
     project.version = 0;
     dirty = true;
     draw();
@@ -1802,15 +1814,16 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
+const ACCOUNT_KEYS = ["saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
   if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
+  if (o.saveTarget === "cloud" || o.saveTarget === "file") settings.saveTarget = o.saveTarget;
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
   if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
   if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
@@ -2021,10 +2034,19 @@ function openSettingsFields() {
   updateAccountUI();
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
+  document.querySelectorAll('input[name="save-target"]').forEach((r) => { r.checked = r.value === settings.saveTarget; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
   document.querySelectorAll('input[name="export-size"]').forEach((r) => { r.checked = r.value === settings.exportSize; });
 }
 
+document.querySelectorAll('input[name="save-target"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.saveTarget = r.value;
+    storeSettings();
+    applyAutoSave();
+  })
+);
 document.querySelectorAll('input[name="save-mode"]').forEach((r) =>
   r.addEventListener("change", () => {
     if (!r.checked) return;
@@ -2075,8 +2097,9 @@ $("#eq-fav-only").addEventListener("click", (e) => {
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
 // 保存ボタン: メモ入力欄(30字まで)を出してから保存する
 $("#btn-save").addEventListener("click", () => {
-  if (!requireLogin()) return;
   if (needsEventName()) return askEventName();
+  if (currentSaveTarget() === "file") return saveProjectFile();
+  if (!requireLogin()) return;
   $("#save-note").value = "";
   $("#save-dialog").showModal();
   $("#save-note").focus();
@@ -2253,24 +2276,49 @@ function projectToVawk() {
   }, null, 1);
 }
 
-async function saveVawkFile() {
-  const name = outputFileName("vawk");
-  const blob = new Blob([projectToVawk()], { type: "application/octet-stream" });
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
-      const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
-      toast("「" + fh.name + "」に保存しました");
-      return;
-    } catch (e) {
-      if (e && e.name === "AbortError") return; // 保存先の選択をやめた
-      /* 使えなければ、ダウンロードで保存する */
+// .vawk ファイルに保存する。開いた .vawk は同じファイルに上書き、新規は保存先を選ぶ(選べないブラウザではダウンロード)
+async function saveProjectFile() {
+  if (saving) return;
+  saving = true;
+  $("#btn-save").disabled = true;
+  const prevVersion = project.version || 0;
+  try {
+    project.version = prevVersion + 1;
+    const blob = new Blob([projectToVawk()], { type: "application/octet-stream" });
+    let fh = project.fileHandle;
+    let overwritten = !!fh;
+    if (!fh && typeof window.showSaveFilePicker === "function") {
+      try {
+        fh = await window.showSaveFilePicker({ suggestedName: project.fileName || outputFileName("vawk"), types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
+      } catch (e) {
+        if (e && e.name === "AbortError") { project.version = prevVersion; return; } // 保存先の選択をやめた
+        fh = null; /* 使えなければ、ダウンロードで保存する */
+      }
     }
+    if (fh) {
+      try {
+        const w = await fh.createWritable();
+        await w.write(blob);
+        await w.close();
+        project.fileHandle = fh;
+        project.fileName = fh.name;
+      } catch (e) {
+        project.version = prevVersion;
+        project.fileHandle = null; // 書き込めないとき(権限なし・ファイルが消えた等)は、次は保存先を選び直す
+        return toast("ファイルに保存できませんでした: " + (e && e.message ? e.message : e));
+      }
+    } else {
+      project.fileName = project.fileName || outputFileName("vawk");
+      downloadBlob(blob, project.fileName);
+    }
+    project.source = "file";
+    dirty = false;
+    draw();
+    toast(fh ? "「" + project.fileName + "」に" + (overwritten ? "上書き保存しました" : "保存しました") + "(Ver." + project.version + ")" : "「" + project.fileName + "」をダウンロードしました(Ver." + project.version + ")");
+  } finally {
+    saving = false;
+    $("#btn-save").disabled = false;
   }
-  downloadBlob(blob, name);
-  toast("「" + name + "」をダウンロードしました");
 }
 
 // 読み込んだデータを点検して、壊れた部分(機材情報のないカード・存在しないカードへの接続など)を取り除く
@@ -2314,7 +2362,7 @@ function sanitizeVawk(o) {
   return { cards: cards, connections: conns };
 }
 
-async function openVawkFile(file) {
+async function openVawkFile(file, handle) {
   let o;
   try {
     o = JSON.parse(await file.text());
@@ -2328,11 +2376,14 @@ async function openVawkFile(file) {
   if (!clean) return toast("ファイルを読み込めませんでした(配線図のデータが壊れています)");
   if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
   project = {
-    id: null, // クラウドとは別の、新しいプロジェクトとして開く
+    id: null,
+    source: "file", // 開いたあとの「保存」は、このファイルへの上書き
+    fileHandle: handle || null,
+    fileName: file.name,
     eventName: String(o.eventName || "").slice(0, 100),
     venue: String(o.venue || "").slice(0, 100),
     author: String(o.author || "").slice(0, 100),
-    version: 0,
+    version: Math.max(0, Math.floor(Number(o.version) || 0)),
     cards: clean.cards,
     connections: clean.connections,
   };
@@ -2340,7 +2391,7 @@ async function openVawkFile(file) {
   $("#event-name").value = project.eventName;
   $("#venue").value = project.venue || "";
   $("#author").value = project.author;
-  dirty = true;
+  dirty = false;
   const dlg = $("#projects-dialog");
   if (dlg.open) dlg.close();
   render();
@@ -2348,8 +2399,19 @@ async function openVawkFile(file) {
   toast("「" + file.name + "」を開きました");
 }
 
-$("#btn-save-file").addEventListener("click", saveVawkFile);
-$("#btn-open-file").addEventListener("click", () => { $("#vawk-input").value = ""; $("#vawk-input").click(); });
+$("#btn-open-file").addEventListener("click", async () => {
+  if (typeof window.showOpenFilePicker === "function") {
+    try {
+      const [fh] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
+      return openVawkFile(await fh.getFile(), fh); // ハンドルを持っておくと、あとで同じファイルに上書き保存できる
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      /* 使えなければ、ふつうのファイル選択で開く */
+    }
+  }
+  $("#vawk-input").value = "";
+  $("#vawk-input").click();
+});
 $("#vawk-input").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) openVawkFile(f); });
 
 // ---------- 機材リスト(Excel) ----------
