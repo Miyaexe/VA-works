@@ -26,7 +26,6 @@
       <button id="btn-new" type="button">新規</button>
       <button id="btn-projects" type="button">開く</button>
       <button id="btn-save" type="button" class="primary">保存</button>
-      <button id="btn-save-file" type="button" title="パソコンに .vawk ファイルとして保存">ファイル保存</button>
       <button id="btn-export" type="button">出力</button>
       <button id="btn-settings" type="button">設定</button>
       <span id="user-area"></span>
@@ -181,6 +180,7 @@
         <button type="button" role="tab" data-tab="general" class="active">General</button>
         <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
+        <button type="button" role="tab" data-tab="autosave">自動保存</button>
         <button type="button" role="tab" data-tab="output">出力</button>
       </nav>
       <div class="set-pane">
@@ -216,7 +216,14 @@
         </div>
         <div data-pane="save" hidden>
           <section class="set-sec">
-            <h3>保存設定</h3>
+            <h3>保存先</h3>
+            <label><input type="radio" name="save-target" value="cloud"> クラウド</label>
+            <label><input type="radio" name="save-target" value="file"> ファイル(.vawk)</label>
+          </section>
+        </div>
+        <div data-pane="autosave" hidden>
+          <section class="set-sec">
+            <h3>自動保存</h3>
             <label><input type="radio" name="save-mode" value="manual"> 手動保存のみ</label>
             <label><input type="radio" name="save-mode" value="auto10"> 10分ごとに自動保存</label>
             <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>
