@@ -660,7 +660,8 @@ function renderDiagram(svg, project, opts) {
   const ty = fy + FOOTER_H / 2 + 6;
   if (forExport) frame.appendChild(svgEl("rect", { x: 8, y: fy, width: ART_W - 16, height: FOOTER_H - 8, fill: "#ffffff" })); // フッターの下地(切り抜きで隠した部分)
   frame.appendChild(svgEl("line", { x1: 8, y1: fy, x2: ART_W - 8, y2: fy, stroke: "#222", "stroke-width": 1.5 }));
-  svgText(frame, "イベント名: " + clipText(project.eventName || "(未設定)", 42), 24, ty, { size: 18, weight: "bold" });
+  svgText(frame, "イベント名: " + clipText(project.eventName || "(未設定)", project.venue ? 20 : 42), 24, ty, { size: 18, weight: "bold" });
+  if (project.venue) svgText(frame, "会場: " + clipText(project.venue, 14), 470, ty, { size: 16 });
   svgText(frame, "作成者: " + clipText(project.author || "(未設定)", 24), 700, ty, { size: 18 });
   svgText(frame, "Ver. " + (project.version || "—"), 1040, ty, { size: 18, weight: "bold" });
   svgText(frame, "合計消費電力: " + Math.round(total * 100) / 100 + " W", 1150, ty, { size: 14 });

@@ -20,7 +20,7 @@ let dirty = false;
 let saving = false;
 
 function newProject() {
-  return { id: null, eventName: "", author: "", version: 0, cards: [], connections: [] };
+  return { id: null, eventName: "", venue: "", author: "", version: 0, cards: [], connections: [] };
 }
 
 // ---------- 小さな道具 ----------
@@ -89,6 +89,7 @@ function draw() {
     ft.textContent = "";
     const add = (txt, bold) => { const e = document.createElement(bold ? "b" : "span"); e.textContent = txt; ft.appendChild(e); };
     add("イベント名: " + (project.eventName || "(未設定)"), true);
+    if (project.venue) add("会場: " + project.venue);
     add("作成者: " + (project.author || "(未設定)"));
     add("Ver. " + (project.version || "—"), true);
     add("合計消費電力: " + Math.round(total * 100) / 100 + " W");
@@ -1310,7 +1311,7 @@ async function saveProject(opts) {
   saving = true;
   $("#btn-save").disabled = true;
   try {
-    const payload = { cards: project.cards, connections: project.connections };
+    const payload = { cards: project.cards, connections: project.connections, venue: project.venue || "" };
     const base = { event_name: project.eventName || "", author: project.author || "" };
     let nextVersion;
 
@@ -1348,6 +1349,7 @@ function applyProjectData(row, version) {
   project = {
     id: row.project_id || row.id,
     eventName: row.event_name || "",
+    venue: String(d.venue || ""),
     author: row.author || "",
     version: version,
     cards: d.cards || [],
@@ -1356,6 +1358,7 @@ function applyProjectData(row, version) {
   selectedCardId = null;
   dirty = false;
   $("#event-name").value = project.eventName;
+  $("#venue").value = project.venue || "";
   $("#author").value = project.author;
   render();
 }
@@ -1993,6 +1996,7 @@ $("#settings-close").addEventListener("click", () => $("#settings-dialog").close
 
 // ---------- イベント登録 ----------
 $("#event-name").addEventListener("input", (e) => { e.target.classList.remove("need"); project.eventName = e.target.value; markDirty(); draw(); });
+$("#venue").addEventListener("input", (e) => { project.venue = e.target.value; markDirty(); draw(); });
 $("#author").addEventListener("input", (e) => { project.author = e.target.value; markDirty(); draw(); });
 $("#eq-search").addEventListener("input", renderLibrary);
 $("#eq-category").addEventListener("change", renderLibrary);
@@ -2027,6 +2031,7 @@ $("#btn-new").addEventListener("click", async () => {
   selectedCardId = null;
   dirty = false;
   $("#event-name").value = "";
+  $("#venue").value = "";
   $("#author").value = project.author;
   render();
 });
@@ -2171,6 +2176,7 @@ function projectToVawk() {
     app: VAWK_APP,
     format: 1,
     eventName: project.eventName || "",
+    venue: project.venue || "",
     author: project.author || "",
     version: project.version || 0,
     savedAt: new Date().toISOString(),
@@ -2256,6 +2262,7 @@ async function openVawkFile(file) {
   project = {
     id: null, // クラウドとは別の、新しいプロジェクトとして開く
     eventName: String(o.eventName || "").slice(0, 100),
+    venue: String(o.venue || "").slice(0, 100),
     author: String(o.author || "").slice(0, 100),
     version: 0,
     cards: clean.cards,
@@ -2263,6 +2270,7 @@ async function openVawkFile(file) {
   };
   selectedCardId = null;
   $("#event-name").value = project.eventName;
+  $("#venue").value = project.venue || "";
   $("#author").value = project.author;
   dirty = true;
   const dlg = $("#projects-dialog");

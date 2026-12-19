@@ -12,4 +12,7 @@ const CONFIG = {
   // 空のままなら、設定画面の「Google ドライブ」は選べません。手順は README を参照。
   GOOGLE_CLIENT_ID: "",
 
+  // 公開用サイトのアドレス(ホスト名)。ここに無い *.vercel.app は「開発用」として扱われ、公開ボタンが出ます。
+  PROD_HOSTS: ["va-works.vercel.app", "va-works-sw-ad36.vercel.app"],
+
 };
