@@ -1569,7 +1569,10 @@ function downloadBlob(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 10000);
 }
 
 async function exportPng() {
