@@ -263,3 +263,46 @@ dialog.release { width: 720px; max-height: 88vh; overflow: auto; }
 .rel-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .btnlike { display: inline-block; padding: 6px 12px; border: 1px solid #ced4da; border-radius: 6px; background: #fff; color: inherit; text-decoration: none; font-size: 13px; }
 .rel-detail { margin-top: 8px; border-top: 1px dashed #dee2e6; padding-top: 6px; font-size: 12.5px; }
+
+/* ---- ダークモード(配線図のシートは白のまま。それ以外の画面を暗くする) ---- */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body { background: #141517; color: #e9ecef; }
+html[data-theme="dark"] button, html[data-theme="dark"] .btnlike { background: #2c2e33; border-color: #495057; color: #e9ecef; }
+html[data-theme="dark"] button:hover { background: #373a40; }
+html[data-theme="dark"] button.primary { background: #1c7ed6; border-color: #1c7ed6; color: #fff; }
+html[data-theme="dark"] button.primary:hover { background: #1971c2; }
+html[data-theme="dark"] button.danger { color: #ff8787; }
+html[data-theme="dark"] .publish-btn { background: #2b8a3e; border-color: #2b8a3e; color: #fff; }
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: #1a1b1e; border-color: #495057; color: #e9ecef; }
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #868e96; }
+html[data-theme="dark"] .banner { background: #4a3b0b; color: #ffe066; }
+html[data-theme="dark"] .topbar, html[data-theme="dark"] .panel { background: #1f2023; border-color: #373a40; }
+html[data-theme="dark"] .panel h3, html[data-theme="dark"] .set-head, html[data-theme="dark"] .set-nav, html[data-theme="dark"] .set-sec { border-color: #373a40; }
+html[data-theme="dark"] .brand { color: #4dabf7; }
+html[data-theme="dark"] .badge, html[data-theme="dark"] .rel-kind { background: #1b3a57; color: #a5d8ff; }
+html[data-theme="dark"] .seg button.active, html[data-theme="dark"] .tab.active, html[data-theme="dark"] .dante-bar button { background: #1b3a57; border-color: #4dabf7; color: #a5d8ff; }
+html[data-theme="dark"] .dante-bar button.on { background: #1c7ed6; color: #fff; }
+html[data-theme="dark"] .cat-head { color: #a5d8ff; border-color: #1b3a57; }
+html[data-theme="dark"] .eq-item, html[data-theme="dark"] .sheet-list li, html[data-theme="dark"] .acc-list li, html[data-theme="dark"] .conn-list li, html[data-theme="dark"] .hist-row { background: #2a2b30; border-color: #373a40; }
+html[data-theme="dark"] .eq-item .sub, html[data-theme="dark"] .sub-title, html[data-theme="dark"] .proj-info span, html[data-theme="dark"] .hist-note, html[data-theme="dark"] .insp-sec label { color: #adb5bd; }
+html[data-theme="dark"] .empty, html[data-theme="dark"] .muted, html[data-theme="dark"] .hint, html[data-theme="dark"] dialog small { color: #909296; }
+html[data-theme="dark"] .canvas-tools { background: #1f2023; border-color: #373a40; }
+html[data-theme="dark"] dialog { background: #25262b; color: #e9ecef; }
+html[data-theme="dark"] dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .proj, html[data-theme="dark"] .rel-item, html[data-theme="dark"] .rel-scroll, html[data-theme="dark"] .rel-shot { border-color: #373a40; }
+html[data-theme="dark"] .rel-detail { border-color: #373a40; }
+html[data-theme="dark"] .set-nav { background: #1f2023; }
+html[data-theme="dark"] .set-nav button { color: #dee2e6; }
+html[data-theme="dark"] .set-nav button:hover { background: #2c2e33; }
+html[data-theme="dark"] .set-nav button.active { background: #1b3a57; color: #a5d8ff; }
+html[data-theme="dark"] .set-x { background: none; border: 0; color: #ced4da; }
+html[data-theme="dark"] .set-x:hover { background: #373a40; }
+html[data-theme="dark"] .fav-toggle { background: #2c2e33; border-color: #495057; color: #909296; }
+html[data-theme="dark"] .fav-toggle[aria-pressed="true"] { background: #3d1f27; border-color: #fa5252; color: #ff8787; }
+html[data-theme="dark"] .eq-item .fav { background: none; border: 0; color: #5c5f66; }
+html[data-theme="dark"] .eq-item .fav.on { color: #ff6b6b; }
+html[data-theme="dark"] input.need { background: #3d1f27; }
+html[data-theme="dark"] .msg.ok { color: #69db7c; }
+html[data-theme="dark"] .autosave { color: #69db7c; }
+html[data-theme="dark"] .toast { background: #e9ecef; color: #141517; }
+html[data-theme="dark"] .canvas-scroll { background: #141517; }
