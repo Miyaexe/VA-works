@@ -2351,7 +2351,7 @@ async function saveEquipmentXlsx() {
   if (!project.cards.length) return toast("シート上に機材がありません");
   let blob;
   try { blob = buildEquipmentXlsx(); } catch (e) { return toast("Excelファイルを作れませんでした"); }
-  const name = outputFileName("xlsx").replace(/\.xlsx$/, "") + "_機材リスト.xlsx";
+  const name = outputFileName("xlsx").replace(/_Ver\d+\.xlsx$/, "") + "_機材リスト.xlsx";
   if (typeof window.showSaveFilePicker === "function") {
     try {
       const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel ブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
