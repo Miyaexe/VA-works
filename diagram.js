@@ -54,7 +54,11 @@ function svgText(parent, str, x, y, o) {
 
 function cardInfoLines(card) {
   const lines = [];
-  if (card.resolution) lines.push("解像度: " + card.resolution + (card.fps ? "@" + card.fps : ""));
+  if (hasResolution(card) && (card.resolution || card.scan)) {
+    const sc = card.scan === "progressive" ? "p" : card.scan === "interlaced" ? "i" : "";
+    const label = card.resolution ? card.resolution + sc : card.scan === "progressive" ? "プログレッシブ" : "インターレース";
+    lines.push("解像度: " + label + (card.fps ? "@" + card.fps : ""));
+  }
   if (card.equipment.power_w) lines.push("消費電力: " + card.equipment.power_w + " W");
   (card.accessories || []).forEach((a) => lines.push("＋ " + a));
   return lines;
