@@ -723,6 +723,35 @@ function shiftedWire(d, p) {
 
 // ---------- キャンバス操作(ドラッグ / 接続) ----------
 let drag = null;
+let dropTargetId = null; // カードをほかのカードの上に重ねて離すと、アクセサリーとして登録する(判定はマウスカーソルの位置)
+
+// カーソル位置(シート上の座標 p)にある、exceptId 以外のカード(いちばん手前のもの)
+function cardUnderPoint(p, exceptId) {
+  for (let i = project.cards.length - 1; i >= 0; i--) {
+    const c = project.cards[i];
+    if (c.id === exceptId) continue;
+    const L = layoutCard(c);
+    if (p.x >= c.x && p.x <= c.x + L.w && p.y >= c.y && p.y <= c.y + L.h) return c;
+  }
+  return null;
+}
+
+async function registerAsAccessory(dragged, target, origin) {
+  const hasConn = project.connections.some((cn) => cn.from.card === dragged.id || cn.to.card === dragged.id);
+  const name = cardName(dragged);
+  const tname = cardName(target);
+  if (hasConn && !(await askConfirm("「" + name + "」を「" + tname + "」のアクセサリーにします。\n接続している配線は外れ、シートからカードは消えます。よろしいですか?", "登録する"))) {
+    dragged.x = origin.x; dragged.y = origin.y; // やめたときは元の場所に戻す
+    draw();
+    return;
+  }
+  target.accessories = target.accessories || [];
+  target.accessories.push(name);
+  removeCard(dragged.id);
+  selectedCardId = target.id;
+  render();
+  toast("「" + name + "」を「" + tname + "」のアクセサリーに登録しました");
+}
 
 function svgPoint(e) {
   const pt = svg.createSVGPoint();
@@ -852,7 +881,7 @@ svg.addEventListener("pointerdown", (e) => {
     const id = cardEl.getAttribute("data-card-id");
     const c = getCard(id);
     const p = svgPoint(e);
-    drag = { type: "card", id: id, dx: p.x - c.x, dy: p.y - c.y, moved: false };
+    drag = { type: "card", id: id, dx: p.x - c.x, dy: p.y - c.y, ox: c.x, oy: c.y, moved: false };
     if (selectedCardId !== id) {
       selectedCardId = id;
       render();
@@ -890,6 +919,8 @@ window.addEventListener("pointermove", (e) => {
     c.x = clamp(p.x - drag.dx, -CANVAS_LIMIT, CANVAS_LIMIT);
     c.y = clamp(p.y - drag.dy, -CANVAS_LIMIT, CANVAS_LIMIT);
     drag.moved = true;
+    const over = cardUnderPoint(p, drag.id);
+    dropTargetId = over ? over.id : null;
     scheduleDraw();
   } else if (drag.type === "resize") {
     const c = getCard(drag.id);
@@ -939,6 +970,18 @@ window.addEventListener("pointerup", (e) => {
       markDirty();
       draw();
     }
+    return;
+  }
+  if (d.type === "card" && d.moved) {
+    const target = dropTargetId && getCard(dropTargetId);
+    const dragged = getCard(d.id);
+    dropTargetId = null;
+    if (target && dragged && target.id !== dragged.id) {
+      const over = cardUnderPoint(svgPoint(e), dragged.id); // 離した位置でもう一度判定する
+      if (over && over.id === target.id) { registerAsAccessory(dragged, target, { x: d.ox, y: d.oy }); return; }
+    }
+    markDirty();
+    draw();
     return;
   }
   if (d.type === "card" || d.type === "resize") {
