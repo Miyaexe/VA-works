@@ -1602,7 +1602,7 @@ async function buildPdf(canvas) {
   return new Blob(chunks, { type: "application/pdf" });
 }
 
-function outputFileName(ext) {
+function eventBaseName() {
   // 改行などの制御文字・使えない記号を除き、前後の空白と末尾のドットを取り、長すぎる名前は切る
   let base = String(project.eventName || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -1611,8 +1611,14 @@ function outputFileName(ext) {
     .trim()
     .slice(0, 60)
     .replace(/[. ]+$/, "");
-  if (!base) base = "va-works";
-  return base + "_Ver" + (project.version || 0) + "." + ext;
+  return base || "va-works";
+}
+function outputFileName(ext) {
+  return eventBaseName() + "_Ver" + (project.version || 0) + "." + ext;
+}
+// プロジェクトファイル(.vawk)の名前: イベント名_配線図_Ver.〇.vawk
+function vawkFileName() {
+  return eventBaseName() + "_配線図_Ver." + (project.version || 0) + ".vawk";
 }
 
 async function makeOutputBlob(format) {
@@ -1630,20 +1636,6 @@ function downloadBlob(blob, name) {
   setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 10000);
 }
 
-async function exportPng() {
-  try {
-    downloadBlob(await makeOutputBlob("png"), outputFileName("png"));
-  } catch (e) {
-    toast("PNGの書き出しに失敗しました");
-  }
-}
-function exportPdf() {
-  printMode = true;
-  draw();
-  window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は選んだサイズ・横に設定済み)
-  printMode = false;
-  draw();
-}
 // Ctrl+P などで直接印刷した場合も、出力と同じ絵にする
 window.addEventListener("beforeprint", () => { printMode = true; draw(); });
 window.addEventListener("afterprint", () => { printMode = false; draw(); });
@@ -1702,9 +1694,16 @@ async function pickFolder() {
 }
 
 async function exportToFolder(format) {
+  return saveBlobToFolder(await makeOutputBlob(format), outputFileName(format));
+}
+async function saveBlobToFolder(blob, name) {
+  if (!HAS_FOLDER_API) {
+    toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
+    return false;
+  }
   const handle = await loadFolderHandle();
   if (!handle) {
-    toast("出力先のフォルダが未設定です。設定画面で選んでください");
+    toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
     return false;
   }
   // 前回のフォルダへの書き込み許可が切れていたら、ここで確認する
@@ -1714,8 +1713,6 @@ async function exportToFolder(format) {
     toast("フォルダへの書き込みが許可されませんでした");
     return false;
   }
-  const blob = await makeOutputBlob(format);
-  const name = outputFileName(format);
   const fh = await handle.getFileHandle(name, { create: true });
   const w = await fh.createWritable();
   await w.write(blob);
@@ -1772,13 +1769,14 @@ async function driveFolderId(token) {
   return (await c.json()).id;
 }
 async function exportToDrive(format) {
+  return saveBlobToDrive(await makeOutputBlob(format), outputFileName(format));
+}
+async function saveBlobToDrive(blob, name) {
   if (!CONFIG.GOOGLE_CLIENT_ID) {
     toast("Google ドライブを使うには、config.js に GOOGLE_CLIENT_ID の設定が必要です(README参照)");
     return false;
   }
   const token = await driveAuth();
-  const blob = await makeOutputBlob(format);
-  const name = outputFileName(format);
   const parent = await driveFolderId(token);
   const boundary = "vaworks" + uid();
   const meta = JSON.stringify({ name, parents: [parent] });
@@ -1798,13 +1796,53 @@ async function exportToDrive(format) {
   return true;
 }
 
-async function exportOutput() {
+// ---------- 出力(出力ボタン → 出力ダイアログ) ----------
+// 出力できるもの: プロジェクトファイル(.vawk)・配線図(PNG/PDF)・機材リスト(Excel)。2つ以上選ぶと ZIP にまとめる
+const EXPORT_ITEMS = ["vawk", "diagram", "equipment"];
+
+function openExportDialog() {
+  document.querySelectorAll('input[name="export-item"]').forEach((c) => { c.checked = settings.exportItems.includes(c.value); });
+  updateExportDialog();
+  openSettingsFields();
+  $("#export-dialog").showModal();
+}
+
+// 配線図にチェックがあるときだけ、配線図の出力設定を出す。何も選んでいないときは出力できない
+function updateExportDialog() {
+  const on = new Set([...document.querySelectorAll('input[name="export-item"]:checked')].map((c) => c.value));
+  $("#export-diagram-opts").hidden = !on.has("diagram");
+  $("#export-run").disabled = on.size === 0;
+  $("#export-run").textContent = on.size >= 2 ? "ZIPで出力" : "出力";
+}
+
+function exportBaseName() {
+  return outputFileName("x").replace(/\.x$/, "");
+}
+
+async function buildExportFile(item) {
+  if (item === "vawk") return { name: vawkFileName(), blob: new Blob([projectToVawk()], { type: "application/octet-stream" }) };
+  if (item === "equipment") return { name: exportBaseName().replace(/_Ver\d+$/, "") + "_機材リスト.xlsx", blob: buildEquipmentXlsx() };
   const format = settings.exportFormat;
+  return { name: outputFileName(format), blob: await makeOutputBlob(format) };
+}
+
+async function exportOutput() {
+  const items = EXPORT_ITEMS.filter((k) => settings.exportItems.includes(k));
+  if (!items.length) return;
+  if (items.includes("equipment") && !project.cards.length) return toast("シート上に機材がありません");
   try {
-    if (settings.exportDest === "folder") await exportToFolder(format);
-    else if (settings.exportDest === "drive") await exportToDrive(format);
-    else if (format === "pdf") exportPdf();
-    else await exportPng();
+    // 出力先のフォルダが決まっていなければ、重い処理(配線図の作成)の前に知らせる
+    if (settings.exportDest !== "drive") {
+      if (!HAS_FOLDER_API) return toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
+      if (!(await loadFolderHandle())) return toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
+    }
+    const files = [];
+    for (const it of items) files.push(await buildExportFile(it));
+    const out = files.length >= 2 ? [{ name: outputFileName("zip"), blob: await XLSX_LIB.zipFiles(files) }] : files;
+    for (const f of out) {
+      if (settings.exportDest === "drive") { if (!(await saveBlobToDrive(f.blob, f.name))) return; }
+      else if (!(await saveBlobToFolder(f.blob, f.name))) return;
+    }
   } catch (e) {
     toast("出力に失敗しました: " + (e && e.message ? e.message : e));
   }
@@ -1814,18 +1852,20 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
+const ACCOUNT_KEYS = ["exportItems", "saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
   if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
   if (o.saveTarget === "cloud" || o.saveTarget === "file") settings.saveTarget = o.saveTarget;
+  if (Array.isArray(o.exportItems)) settings.exportItems = EXPORT_ITEMS.filter((k) => o.exportItems.includes(k));
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
-  if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+  if (o.exportDest === "folder" || o.exportDest === "drive") settings.exportDest = o.exportDest;
+  else if (o.exportDest === "download") settings.exportDest = "folder"; // 「ダウンロード」の選択肢はなくなった
   if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
   if (Array.isArray(o.favorites)) settings.favorites = o.favorites.filter((x) => typeof x === "string");
   if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
@@ -2113,7 +2153,20 @@ $("#save-form").addEventListener("submit", (e) => {
 });
 $("#btn-projects").addEventListener("click", openProjects);
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
-$("#btn-export").addEventListener("click", exportOutput);
+$("#btn-export").addEventListener("click", openExportDialog);
+$("#export-close").addEventListener("click", () => $("#export-dialog").close());
+$("#export-cancel").addEventListener("click", () => $("#export-dialog").close());
+document.querySelectorAll('input[name="export-item"]').forEach((c) =>
+  c.addEventListener("change", () => {
+    settings.exportItems = EXPORT_ITEMS.filter((k) => document.querySelector('input[name="export-item"][value="' + k + '"]').checked);
+    storeSettings();
+    updateExportDialog();
+  })
+);
+$("#export-run").addEventListener("click", () => {
+  $("#export-dialog").close();
+  exportOutput();
+});
 $("#btn-new").addEventListener("click", async () => {
   if (dirty && !(await askConfirm("未保存の変更があります。破棄して新規作成しますか?", "破棄して続ける"))) return;
   project = newProject();
@@ -2289,7 +2342,7 @@ async function saveProjectFile() {
     let overwritten = !!fh;
     if (!fh && typeof window.showSaveFilePicker === "function") {
       try {
-        fh = await window.showSaveFilePicker({ suggestedName: project.fileName || outputFileName("vawk"), types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
+        fh = await window.showSaveFilePicker({ suggestedName: project.fileName || vawkFileName(), types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
       } catch (e) {
         if (e && e.name === "AbortError") { project.version = prevVersion; return; } // 保存先の選択をやめた
         fh = null; /* 使えなければ、ダウンロードで保存する */
@@ -2308,7 +2361,7 @@ async function saveProjectFile() {
         return toast("ファイルに保存できませんでした: " + (e && e.message ? e.message : e));
       }
     } else {
-      project.fileName = project.fileName || outputFileName("vawk");
+      project.fileName = project.fileName || vawkFileName();
       downloadBlob(blob, project.fileName);
     }
     project.source = "file";
@@ -2455,24 +2508,3 @@ function buildEquipmentXlsx() {
   return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 7, 16, 16] }]);
 }
 
-async function saveEquipmentXlsx() {
-  if (!project.cards.length) return toast("シート上に機材がありません");
-  let blob;
-  try { blob = buildEquipmentXlsx(); } catch (e) { return toast("Excelファイルを作れませんでした"); }
-  const name = outputFileName("xlsx").replace(/_Ver\d+\.xlsx$/, "") + "_機材リスト.xlsx";
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
-      const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel ブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
-      return toast("「" + fh.name + "」に保存しました");
-    } catch (e) {
-      if (e && e.name === "AbortError") return;
-      /* 使えなければ、ダウンロードで保存する */
-    }
-  }
-  downloadBlob(blob, name);
-  toast("「" + name + "」をダウンロードしました");
-}
-$("#btn-eq-xlsx").addEventListener("click", saveEquipmentXlsx);

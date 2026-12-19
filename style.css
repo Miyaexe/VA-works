@@ -87,7 +87,7 @@ input, select {
 .group-head { font-size: 13px; font-weight: 800; color: #fff; background: #1c7ed6; border-radius: 6px; padding: 3px 10px; margin: 12px 0 0; }
 .group-head.audio { background: #2f9e44; }
 .autosave { color: #2b8a3e; font-size: 12px; white-space: nowrap; }
-input[type="radio"] { width: auto; margin: 0; }
+input[type="radio"], input[type="checkbox"] { width: auto; margin: 0; }
 .set-sec { margin-bottom: 14px; }
 .set-sec h3 { margin: 0 0 6px; font-size: 14px; }
 .set-sec label { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
@@ -306,3 +306,14 @@ html[data-theme="dark"] .msg.ok { color: #69db7c; }
 html[data-theme="dark"] .autosave { color: #69db7c; }
 html[data-theme="dark"] .toast { background: #e9ecef; color: #141517; }
 html[data-theme="dark"] .canvas-scroll { background: #141517; }
+
+/* ---- 出力ダイアログ ---- */
+dialog.settings.export { width: 520px; height: auto; max-height: 90vh; }
+dialog.export .set-body { display: block; overflow-y: auto; }
+dialog.export .set-pane { padding: 14px 22px 8px; }
+dialog.export .set-group { margin: 18px 0 4px; padding-top: 12px; border-top: 2px solid #dee2e6; font-size: 15px; color: #1971c2; }
+dialog.export .set-group + .set-sec { border-top: 0; }
+dialog.export #export-diagram-opts[hidden] { display: none; }
+dialog.export .export-actions { padding: 12px 22px; border-top: 1px solid #e9ecef; margin: 0; }
+html[data-theme="dark"] dialog.export .set-group { border-color: #495057; color: #74c0fc; }
+html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }

@@ -34,8 +34,7 @@ const I18N_EXACT = {
     "Auto-save runs only while logged in and when there are unsaved changes. Each save increases the version by 1.",
   "PNG(画像)": "PNG (image)", "PDF(A3横)": "PDF (A3 landscape)",
   "上部の「出力」ボタンで、ここで選んだ形式で書き出します。": "The Export button at the top uses the format chosen here.",
-  "ダウンロード(ブラウザの標準。PDFは印刷画面から保存)": "Download (browser default; PDF via the print dialog)",
-  "パソコンのフォルダ(エクスプローラー)に直接保存": "Save directly to a folder on this computer",
+  "パソコンのフォルダ": "Folder on this computer",
   "フォルダを選ぶ": "Choose folder", "Google ドライブに保存(現在準備中)": "Save to Google Drive (coming soon)",
   "フォルダ・ドライブへの出力では、PDFは印刷画面を使わず、選んだサイズのPDFファイルとして直接保存します。":
     "When saving to a folder or Drive, PDFs are written directly as PDF files in the chosen size without the print dialog.",
@@ -111,6 +110,7 @@ const I18N_EXACT = {
   "ユーザー名の変更": "Change username", "パスワードの変更": "Change password",
   "現在のパスワード": "Current password", "新しいパスワード": "New password", "新しいパスワード(確認)": "New password (confirm)", "パスワードを変更": "Change password",
   "機材リストをExcelで保存": "Save equipment list (Excel)", "シート上の機材をExcelファイルで保存": "Save the equipment on the sheet as an Excel file", "シート上に機材がありません": "There is no equipment on the sheet",
+  "出力する内容": "Items to export", "プロジェクトファイル(.vawk)": "Project file (.vawk)", "配線図": "Wiring diagram", "機材リスト(Excel)": "Equipment list (Excel)", "配線図の出力設定": "Wiring diagram export settings", "ZIPで出力": "Export as ZIP",
   "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "この端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
   "現在のユーザー名と同じです": "That is already your username",
