@@ -11,4 +11,9 @@ contextBridge.exposeInMainWorld("vawkDesktop", {
   writeFile: (p, bytes) => ipcRenderer.invoke("vawk:write", String(p), bytes),
   onOpenFile: (cb) => ipcRenderer.on("vawk:open-file", (_e, p) => cb(p)),
   ready: () => ipcRenderer.send("vawk:ready"),
+  appVersion: () => ipcRenderer.invoke("vawk:app-version"),
+  checkUpdate: () => ipcRenderer.invoke("vawk:check-update"),
+  downloadUpdate: () => ipcRenderer.invoke("vawk:download-update"),
+  quitAndInstall: () => ipcRenderer.invoke("vawk:quit-and-install"),
+  onUpdateProgress: (cb) => { ipcRenderer.removeAllListeners("vawk:update-progress"); ipcRenderer.on("vawk:update-progress", (_e, pct) => cb(pct)); },
 });

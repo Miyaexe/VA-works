@@ -317,3 +317,5 @@ dialog.export #export-diagram-opts[hidden] { display: none; }
 dialog.export .export-actions { padding: 12px 22px; border-top: 1px solid #e9ecef; margin: 0; }
 html[data-theme="dark"] dialog.export .set-group { border-color: #495057; color: #74c0fc; }
 html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
+
+.ver-line { margin: 4px 0; }
