@@ -43,12 +43,13 @@
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "perMachine": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "VA-works",
-      "language": "1041"
+      "language": "1041",
+      "runAfterFinish": true,
+      "allowToChangeInstallationDirectory": true
     },
     "fileAssociations": [
       {
