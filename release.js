@@ -1,6 +1,7 @@
 // 開発用 → 公開用 の反映(公開)・公開履歴・ロールバック。開発用サイトで、管理者だけが使えます。
 // 実際の反映は Supabase の Edge Function「publish」が行います(GitHub の鍵はそこにだけ置いてあります)。
 (function () {
+  if (window.IS_DESKTOP_APP) return; // デスクトップアプリには、開発用/公開用の切り替えはありません
   const REPO_URL = "https://github.com/Miyaexe/va-works";
   const prodHosts = (typeof CONFIG !== "undefined" && CONFIG.PROD_HOSTS) || [];
 

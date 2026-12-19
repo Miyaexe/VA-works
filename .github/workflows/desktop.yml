@@ -1,0 +1,61 @@
+name: Windows インストーラーを作る
+
+# 「Actions」→「Windows インストーラーを作る」→「Run workflow」でバージョンを入れると、
+# インストーラー(.exe)を作って、リポジトリの「Releases」に載せます。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "バージョン(例: 1.0.0)"
+        required: true
+        default: "1.0.0"
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: バージョンを決める
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#desktop-v}"; fi
+          V="${V#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: 部品を入れる
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: バージョンを書き込む
+        working-directory: desktop
+        run: npm version "${{ steps.ver.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: インストーラーを作る
+        working-directory: desktop
+        run: npm run dist
+
+      - name: Releases に載せる
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="desktop-v${{ steps.ver.outputs.version }}"
+          FILE="desktop/dist/VA-works-Setup-${{ steps.ver.outputs.version }}.exe"
+          ls desktop/dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" --title "VA-works デスクトップ版 ${{ steps.ver.outputs.version }}" --notes "Windows 用インストーラーです。ダウンロードして実行してください。" --target "${{ github.sha }}"
+          fi

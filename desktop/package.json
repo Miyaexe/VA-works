@@ -1,0 +1,62 @@
+{
+  "name": "va-works-desktop",
+  "productName": "VA-works",
+  "version": "1.0.0",
+  "description": "VA-works(配線図作成アプリ)のデスクトップ版",
+  "author": "VA-works",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node scripts/prepare.js",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "@supabase/supabase-js": "2.45.4"
+  },
+  "build": {
+    "appId": "com.vaworks.desktop",
+    "productName": "VA-works",
+    "artifactName": "VA-works-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VA-works",
+      "language": "1041"
+    },
+    "fileAssociations": [
+      {
+        "ext": "vawk",
+        "name": "VA-works プロジェクト",
+        "description": "VA-works プロジェクトファイル",
+        "role": "Editor"
+      }
+    ]
+  }
+}
