@@ -1630,20 +1630,6 @@ function downloadBlob(blob, name) {
   setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 10000);
 }
 
-async function exportPng() {
-  try {
-    downloadBlob(await makeOutputBlob("png"), outputFileName("png"));
-  } catch (e) {
-    toast("PNGの書き出しに失敗しました");
-  }
-}
-function exportPdf() {
-  printMode = true;
-  draw();
-  window.print(); // 印刷画面で「PDFとして保存」を選ぶ(用紙は選んだサイズ・横に設定済み)
-  printMode = false;
-  draw();
-}
 // Ctrl+P などで直接印刷した場合も、出力と同じ絵にする
 window.addEventListener("beforeprint", () => { printMode = true; draw(); });
 window.addEventListener("afterprint", () => { printMode = false; draw(); });
@@ -1705,9 +1691,13 @@ async function exportToFolder(format) {
   return saveBlobToFolder(await makeOutputBlob(format), outputFileName(format));
 }
 async function saveBlobToFolder(blob, name) {
+  if (!HAS_FOLDER_API) {
+    toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
+    return false;
+  }
   const handle = await loadFolderHandle();
   if (!handle) {
-    toast("出力先のフォルダが未設定です。設定画面で選んでください");
+    toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
     return false;
   }
   // 前回のフォルダへの書き込み許可が切れていたら、ここで確認する
@@ -1834,20 +1824,19 @@ async function exportOutput() {
   const items = EXPORT_ITEMS.filter((k) => settings.exportItems.includes(k));
   if (!items.length) return;
   if (items.includes("equipment") && !project.cards.length) return toast("シート上に機材がありません");
-  const viaDest = items.includes("diagram"); // 出力先の設定は、配線図の出力設定の一部
   try {
-    // 配線図(PDF)だけをダウンロードするときは、これまで通り印刷画面から保存する
-    if (items.length === 1 && viaDest && settings.exportFormat === "pdf" && settings.exportDest === "download") return exportPdf();
+    // 出力先のフォルダが決まっていなければ、重い処理(配線図の作成)の前に知らせる
+    if (settings.exportDest !== "drive") {
+      if (!HAS_FOLDER_API) return toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
+      if (!(await loadFolderHandle())) return toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
+    }
     const files = [];
     for (const it of items) files.push(await buildExportFile(it));
     const out = files.length >= 2 ? [{ name: outputFileName("zip"), blob: await XLSX_LIB.zipFiles(files) }] : files;
-    const dest = viaDest ? settings.exportDest : "download";
     for (const f of out) {
-      if (dest === "folder") { if (!(await saveBlobToFolder(f.blob, f.name))) return; }
-      else if (dest === "drive") { if (!(await saveBlobToDrive(f.blob, f.name))) return; }
-      else downloadBlob(f.blob, f.name);
+      if (settings.exportDest === "drive") { if (!(await saveBlobToDrive(f.blob, f.name))) return; }
+      else if (!(await saveBlobToFolder(f.blob, f.name))) return;
     }
-    if (dest === "download") toast(files.length >= 2 ? "「" + out[0].name + "」(" + files.length + "個のファイル)をダウンロードしました" : "「" + out[0].name + "」をダウンロードしました");
   } catch (e) {
     toast("出力に失敗しました: " + (e && e.message ? e.message : e));
   }
@@ -1857,11 +1846,11 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
 const ACCOUNT_KEYS = ["exportItems", "saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
+const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
@@ -1869,7 +1858,8 @@ function readSettingsObj(o) {
   if (o.saveTarget === "cloud" || o.saveTarget === "file") settings.saveTarget = o.saveTarget;
   if (Array.isArray(o.exportItems)) settings.exportItems = EXPORT_ITEMS.filter((k) => o.exportItems.includes(k));
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
-  if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
+  if (o.exportDest === "folder" || o.exportDest === "drive") settings.exportDest = o.exportDest;
+  else if (o.exportDest === "download") settings.exportDest = "folder"; // 「ダウンロード」の選択肢はなくなった
   if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
   if (Array.isArray(o.favorites)) settings.favorites = o.favorites.filter((x) => typeof x === "string");
   if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
@@ -2512,24 +2502,3 @@ function buildEquipmentXlsx() {
   return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 7, 16, 16] }]);
 }
 
-async function saveEquipmentXlsx() {
-  if (!project.cards.length) return toast("シート上に機材がありません");
-  let blob;
-  try { blob = buildEquipmentXlsx(); } catch (e) { return toast("Excelファイルを作れませんでした"); }
-  const name = outputFileName("xlsx").replace(/_Ver\d+\.xlsx$/, "") + "_機材リスト.xlsx";
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
-      const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel ブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
-      return toast("「" + fh.name + "」に保存しました");
-    } catch (e) {
-      if (e && e.name === "AbortError") return;
-      /* 使えなければ、ダウンロードで保存する */
-    }
-  }
-  downloadBlob(blob, name);
-  toast("「" + name + "」をダウンロードしました");
-}
-$("#btn-eq-xlsx").addEventListener("click", saveEquipmentXlsx);

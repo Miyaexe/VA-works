@@ -52,7 +52,6 @@
         <button id="zoom-out" type="button">－</button>
         <button id="zoom-fit" type="button">画面に合わせる</button>
         <button id="zoom-in" type="button">＋</button>
-        <button id="btn-eq-xlsx" type="button" title="シート上の機材をExcelファイルで保存">機材リストをExcelで保存</button>
         <span id="total-power" class="total"></span>
       </div>
       <div class="canvas-scroll" id="canvas-scroll">
@@ -243,6 +242,12 @@
           <label><input type="checkbox" name="export-item" value="diagram"> 配線図</label>
           <label><input type="checkbox" name="export-item" value="equipment"> 機材リスト(Excel)</label>
         </section>
+        <section class="set-sec">
+          <h3>出力先</h3>
+          <label><input type="radio" name="export-dest" value="folder"> パソコンのフォルダ</label>
+          <div class="dest-row"><button type="button" id="btn-pick-folder">フォルダを選ぶ</button><span id="folder-name" class="muted"></span></div>
+          <label><input type="radio" name="export-dest" value="drive"> Google ドライブに保存(現在準備中)</label>
+        </section>
         <div id="export-diagram-opts">
           <h3 class="set-group">配線図の出力設定</h3>
           <section class="set-sec">
@@ -255,13 +260,6 @@
             <label><input type="radio" name="export-size" value="A2"> A2(594×420mm・横)</label>
             <label><input type="radio" name="export-size" value="A3"> A3(420×297mm・横)</label>
             <label><input type="radio" name="export-size" value="A4"> A4(297×210mm・横)</label>
-          </section>
-          <section class="set-sec">
-            <h3>出力先</h3>
-            <label><input type="radio" name="export-dest" value="download"> ダウンロード(ブラウザの標準。PDFは印刷画面から保存)</label>
-            <label><input type="radio" name="export-dest" value="folder"> パソコンのフォルダ(エクスプローラー)に直接保存</label>
-            <div class="dest-row"><button type="button" id="btn-pick-folder">フォルダを選ぶ</button><span id="folder-name" class="muted"></span></div>
-            <label><input type="radio" name="export-dest" value="drive"> Google ドライブに保存(現在準備中)</label>
           </section>
         </div>
       </div>
