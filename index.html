@@ -180,7 +180,6 @@
         <button type="button" role="tab" data-tab="general" class="active">General</button>
         <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
-        <button type="button" role="tab" data-tab="output">出力</button>
       </nav>
       <div class="set-pane">
         <div data-pane="general">
@@ -226,7 +225,26 @@
             <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>
           </section>
         </div>
-        <div data-pane="output" hidden>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 出力 -->
+  <dialog id="export-dialog" class="settings export">
+    <div class="set-head">
+      <h2>出力</h2>
+      <button type="button" id="export-close" class="set-x" aria-label="閉じる">✕</button>
+    </div>
+    <div class="set-body">
+      <div class="set-pane">
+        <section class="set-sec">
+          <h3>出力する内容</h3>
+          <label><input type="checkbox" name="export-item" value="vawk"> プロジェクトファイル(.vawk)</label>
+          <label><input type="checkbox" name="export-item" value="diagram"> 配線図</label>
+          <label><input type="checkbox" name="export-item" value="equipment"> 機材リスト(Excel)</label>
+        </section>
+        <div id="export-diagram-opts">
+          <h3 class="set-group">配線図の出力設定</h3>
           <section class="set-sec">
             <h3>出力形式</h3>
             <label><input type="radio" name="export-format" value="png"> PNG(画像)</label>
@@ -247,6 +265,10 @@
           </section>
         </div>
       </div>
+    </div>
+    <div class="dialog-actions export-actions">
+      <button type="button" id="export-cancel">キャンセル</button>
+      <button type="button" id="export-run" class="primary">出力</button>
     </div>
   </dialog>
 

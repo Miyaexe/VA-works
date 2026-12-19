@@ -1702,6 +1702,9 @@ async function pickFolder() {
 }
 
 async function exportToFolder(format) {
+  return saveBlobToFolder(await makeOutputBlob(format), outputFileName(format));
+}
+async function saveBlobToFolder(blob, name) {
   const handle = await loadFolderHandle();
   if (!handle) {
     toast("出力先のフォルダが未設定です。設定画面で選んでください");
@@ -1714,8 +1717,6 @@ async function exportToFolder(format) {
     toast("フォルダへの書き込みが許可されませんでした");
     return false;
   }
-  const blob = await makeOutputBlob(format);
-  const name = outputFileName(format);
   const fh = await handle.getFileHandle(name, { create: true });
   const w = await fh.createWritable();
   await w.write(blob);
@@ -1772,13 +1773,14 @@ async function driveFolderId(token) {
   return (await c.json()).id;
 }
 async function exportToDrive(format) {
+  return saveBlobToDrive(await makeOutputBlob(format), outputFileName(format));
+}
+async function saveBlobToDrive(blob, name) {
   if (!CONFIG.GOOGLE_CLIENT_ID) {
     toast("Google ドライブを使うには、config.js に GOOGLE_CLIENT_ID の設定が必要です(README参照)");
     return false;
   }
   const token = await driveAuth();
-  const blob = await makeOutputBlob(format);
-  const name = outputFileName(format);
   const parent = await driveFolderId(token);
   const boundary = "vaworks" + uid();
   const meta = JSON.stringify({ name, parents: [parent] });
@@ -1798,13 +1800,54 @@ async function exportToDrive(format) {
   return true;
 }
 
-async function exportOutput() {
+// ---------- 出力(出力ボタン → 出力ダイアログ) ----------
+// 出力できるもの: プロジェクトファイル(.vawk)・配線図(PNG/PDF)・機材リスト(Excel)。2つ以上選ぶと ZIP にまとめる
+const EXPORT_ITEMS = ["vawk", "diagram", "equipment"];
+
+function openExportDialog() {
+  document.querySelectorAll('input[name="export-item"]').forEach((c) => { c.checked = settings.exportItems.includes(c.value); });
+  updateExportDialog();
+  openSettingsFields();
+  $("#export-dialog").showModal();
+}
+
+// 配線図にチェックがあるときだけ、配線図の出力設定を出す。何も選んでいないときは出力できない
+function updateExportDialog() {
+  const on = new Set([...document.querySelectorAll('input[name="export-item"]:checked')].map((c) => c.value));
+  $("#export-diagram-opts").hidden = !on.has("diagram");
+  $("#export-run").disabled = on.size === 0;
+  $("#export-run").textContent = on.size >= 2 ? "ZIPで出力" : "出力";
+}
+
+function exportBaseName() {
+  return outputFileName("x").replace(/\.x$/, "");
+}
+
+async function buildExportFile(item) {
+  if (item === "vawk") return { name: outputFileName("vawk"), blob: new Blob([projectToVawk()], { type: "application/octet-stream" }) };
+  if (item === "equipment") return { name: exportBaseName().replace(/_Ver\d+$/, "") + "_機材リスト.xlsx", blob: buildEquipmentXlsx() };
   const format = settings.exportFormat;
+  return { name: outputFileName(format), blob: await makeOutputBlob(format) };
+}
+
+async function exportOutput() {
+  const items = EXPORT_ITEMS.filter((k) => settings.exportItems.includes(k));
+  if (!items.length) return;
+  if (items.includes("equipment") && !project.cards.length) return toast("シート上に機材がありません");
+  const viaDest = items.includes("diagram"); // 出力先の設定は、配線図の出力設定の一部
   try {
-    if (settings.exportDest === "folder") await exportToFolder(format);
-    else if (settings.exportDest === "drive") await exportToDrive(format);
-    else if (format === "pdf") exportPdf();
-    else await exportPng();
+    // 配線図(PDF)だけをダウンロードするときは、これまで通り印刷画面から保存する
+    if (items.length === 1 && viaDest && settings.exportFormat === "pdf" && settings.exportDest === "download") return exportPdf();
+    const files = [];
+    for (const it of items) files.push(await buildExportFile(it));
+    const out = files.length >= 2 ? [{ name: outputFileName("zip"), blob: await XLSX_LIB.zipFiles(files) }] : files;
+    const dest = viaDest ? settings.exportDest : "download";
+    for (const f of out) {
+      if (dest === "folder") { if (!(await saveBlobToFolder(f.blob, f.name))) return; }
+      else if (dest === "drive") { if (!(await saveBlobToDrive(f.blob, f.name))) return; }
+      else downloadBlob(f.blob, f.name);
+    }
+    if (dest === "download") toast(files.length >= 2 ? "「" + out[0].name + "」(" + files.length + "個のファイル)をダウンロードしました" : "「" + out[0].name + "」をダウンロードしました");
   } catch (e) {
     toast("出力に失敗しました: " + (e && e.message ? e.message : e));
   }
@@ -1814,16 +1857,17 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
+const ACCOUNT_KEYS = ["exportItems", "saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
   if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
   if (o.saveTarget === "cloud" || o.saveTarget === "file") settings.saveTarget = o.saveTarget;
+  if (Array.isArray(o.exportItems)) settings.exportItems = EXPORT_ITEMS.filter((k) => o.exportItems.includes(k));
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
   if (["download", "folder"].includes(o.exportDest)) settings.exportDest = o.exportDest;
   if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
@@ -2113,7 +2157,20 @@ $("#save-form").addEventListener("submit", (e) => {
 });
 $("#btn-projects").addEventListener("click", openProjects);
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
-$("#btn-export").addEventListener("click", exportOutput);
+$("#btn-export").addEventListener("click", openExportDialog);
+$("#export-close").addEventListener("click", () => $("#export-dialog").close());
+$("#export-cancel").addEventListener("click", () => $("#export-dialog").close());
+document.querySelectorAll('input[name="export-item"]').forEach((c) =>
+  c.addEventListener("change", () => {
+    settings.exportItems = EXPORT_ITEMS.filter((k) => document.querySelector('input[name="export-item"][value="' + k + '"]').checked);
+    storeSettings();
+    updateExportDialog();
+  })
+);
+$("#export-run").addEventListener("click", () => {
+  $("#export-dialog").close();
+  exportOutput();
+});
 $("#btn-new").addEventListener("click", async () => {
   if (dirty && !(await askConfirm("未保存の変更があります。破棄して新規作成しますか?", "破棄して続ける"))) return;
   project = newProject();

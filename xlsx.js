@@ -8,7 +8,7 @@ const XLSX_LIB = (() => {
   })();
   function crc32(buf) { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 
-  function zip(files) { // files: [{name, data(Uint8Array)}]
+  function zip(files, mime) { // files: [{name, data(Uint8Array)}]
     const parts = [], central = []; let offset = 0;
     const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
     for (const f of files) {
@@ -20,7 +20,7 @@ const XLSX_LIB = (() => {
     }
     const cdSize = central.reduce((s, p) => s + p.length, 0);
     parts.push(...central, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), 0, 0]));
-    return new Blob(parts, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    return new Blob(parts, { type: mime || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
@@ -75,5 +75,11 @@ const XLSX_LIB = (() => {
     ];
     return zip(files);
   }
-  return { build, crc32 };
+  // 複数のファイルを ZIP にする: files = [{ name, blob }]
+  async function zipFiles(files) {
+    const list = [];
+    for (const f of files) list.push({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) });
+    return zip(list, "application/zip");
+  }
+  return { build, crc32, zipFiles };
 })();
