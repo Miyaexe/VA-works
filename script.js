@@ -2307,14 +2307,13 @@ $("#btn-open-file").addEventListener("click", () => { $("#vawk-input").value = "
 $("#vawk-input").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) openVawkFile(f); });
 
 // ---------- 機材リスト(Excel) ----------
-// シート上のカードを、同じ機材(名前・メーカー・解像度・fps・付属品が同じもの)ごとにまとめて台数を数える
+// シート上のカードを、同じ機材(カテゴリ・名前・メーカー・消費電力が同じもの)ごとにまとめて台数を数える
 function equipmentRows() {
   const map = new Map();
   project.cards.forEach((c) => {
     const e = c.equipment || {};
-    const acc = (c.accessories || []).join("、");
-    const item = { group: groupOf(e.category || ""), category: e.category || "", name: c.name || e.name || "", maker: e.maker || "", power: Number(e.power_w) || 0, res: c.resolution || "", fps: c.fps || "", acc, ports: (e.ports || []).length };
-    const key = JSON.stringify([item.category, item.name, item.maker, item.power, item.res, item.fps, item.acc]);
+    const item = { group: groupOf(e.category || ""), category: e.category || "", name: c.name || e.name || "", maker: e.maker || "", power: Number(e.power_w) || 0 };
+    const key = JSON.stringify([item.category, item.name, item.maker, item.power]);
     const cur = map.get(key);
     if (cur) cur.qty++; else map.set(key, Object.assign(item, { qty: 1 }));
   });
@@ -2325,7 +2324,7 @@ function equipmentRows() {
 function buildEquipmentXlsx() {
   const rows = equipmentRows();
   const T = 2, B = 3, BB = 4, C = 5;
-  const head = ["No.", "大枠", "カテゴリ", "製品名", "メーカー", "解像度", "fps", "付属品", "台数", "消費電力(W/台)", "消費電力(W/合計)"];
+  const head = ["No.", "大枠", "カテゴリ", "製品名", "メーカー", "台数", "消費電力(W/台)", "消費電力(W/合計)"];
   const data = [
     [{ v: "機材リスト", s: 1 }],
     ["イベント名", project.eventName || ""],
@@ -2339,13 +2338,13 @@ function buildEquipmentXlsx() {
   const first = data.length + 1;
   rows.forEach((r, i) => {
     const n = data.length + 1;
-    data.push([{ v: i + 1, s: C }, { v: r.group, s: B }, { v: r.category, s: B }, { v: r.name, s: B }, { v: r.maker, s: B }, { v: r.res, s: B }, { v: r.fps, s: C }, { v: r.acc, s: B }, { v: r.qty, s: C }, { v: r.power, s: C }, { v: r.qty * r.power, s: C, f: "I" + n + "*J" + n }]);
+    data.push([{ v: i + 1, s: C }, { v: r.group, s: B }, { v: r.category, s: B }, { v: r.name, s: B }, { v: r.maker, s: B }, { v: r.qty, s: C }, { v: r.power, s: C }, { v: r.qty * r.power, s: C, f: "F" + n + "*G" + n }]);
   });
   const last = data.length;
   const totalQty = rows.reduce((s, r) => s + r.qty, 0);
   const totalPower = Math.round(rows.reduce((s, r) => s + r.qty * r.power, 0) * 100) / 100;
-  data.push([{ v: "合計", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: totalQty, s: BB, f: "SUM(I" + first + ":I" + last + ")" }, { v: "", s: BB }, { v: totalPower, s: BB, f: "SUM(K" + first + ":K" + last + ")" }]);
-  return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 12, 7, 30, 7, 16, 16] }]);
+  data.push([{ v: "合計", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: totalQty, s: BB, f: "SUM(F" + first + ":F" + last + ")" }, { v: "", s: BB }, { v: totalPower, s: BB, f: "SUM(H" + first + ":H" + last + ")" }]);
+  return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 7, 16, 16] }]);
 }
 
 async function saveEquipmentXlsx() {
