@@ -112,6 +112,7 @@ const I18N_EXACT = {
   "機材リストをExcelで保存": "Save equipment list (Excel)", "シート上の機材をExcelファイルで保存": "Save the equipment on the sheet as an Excel file", "シート上に機材がありません": "There is no equipment on the sheet",
   "出力する内容": "Items to export", "プロジェクトファイル(.vawk)": "Project file (.vawk)", "配線図": "Wiring diagram", "機材リスト(Excel)": "Equipment list (Excel)", "配線図の出力設定": "Wiring diagram export settings", "ZIPで出力": "Export as ZIP",
   "バージョン情報": "Version info", "最新のバージョンです": "You are on the latest version.", "アップデート": "Update", "更新を確認しています...": "Checking for updates...",
+  "走査方式": "Scan type", "未選択": "Not set", "プログレッシブ": "Progressive", "インターレース": "Interlaced",
   "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "この端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
   "現在のユーザー名と同じです": "That is already your username",

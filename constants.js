@@ -23,6 +23,10 @@ function groupOf(category) {
   const g = CATEGORY_GROUPS.find((x) => x.categories.includes(category));
   return g ? g.name : "";
 }
+// 解像度・フレームレート・走査方式を扱うのは Visual の機材だけ
+function hasResolution(card) {
+  return groupOf(card && card.equipment && card.equipment.category) === "Visual";
+}
 // 音声系は配線図のカード見出しを緑にする
 function isAudioCategory(c) {
   return groupOf(c) === "Audio";

@@ -271,6 +271,7 @@ function addCard(eq) {
     x: 30,
     y: 30,
     resolution: "",
+    scan: "", // "" 未選択 / "progressive" / "interlaced"
     fps: "",
     accessories: [],
   };
@@ -436,8 +437,8 @@ function renderInspector() {
     )
   );
 
-  // 解像度
-  box.append(
+  // 解像度(Visual の機材だけ)
+  if (hasResolution(card)) box.append(
     h("h3", {}, "解像度"),
     h(
       "div",
@@ -447,6 +448,18 @@ function renderInspector() {
         { class: "row2" },
         h("label", {}, "解像度", h("input", { list: "res-list", placeholder: "1920x1080", value: card.resolution, onInput: (e) => { card.resolution = e.target.value.trim(); markDirty(); draw(); } })),
         h("label", {}, "フレームレート", h("input", { list: "fps-list", placeholder: "59.94", value: card.fps, onInput: (e) => { card.fps = e.target.value.trim(); markDirty(); draw(); } }))
+      ),
+      h(
+        "label",
+        {},
+        "走査方式",
+        h(
+          "select",
+          { onChange: (e) => { card.scan = e.target.value; markDirty(); draw(); } },
+          h("option", { value: "", selected: !card.scan }, "未選択"),
+          h("option", { value: "progressive", selected: card.scan === "progressive" }, "プログレッシブ"),
+          h("option", { value: "interlaced", selected: card.scan === "interlaced" }, "インターレース")
+        )
       )
     )
   );
@@ -2401,6 +2414,7 @@ function sanitizeVawk(o) {
       x: clamp(num(c.x, 30), -CANVAS_LIMIT, CANVAS_LIMIT),
       y: clamp(num(c.y, 30), -CANVAS_LIMIT, CANVAS_LIMIT),
       accessories: Array.isArray(c.accessories) ? c.accessories : [],
+      scan: c.scan === "progressive" || c.scan === "interlaced" ? c.scan : "",
     });
     if (num(c.w, 0) > 0) card.w = c.w; else delete card.w;
     if (num(c.h, 0) > 0) card.h = c.h; else delete card.h;
