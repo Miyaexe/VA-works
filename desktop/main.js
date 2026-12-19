@@ -1,0 +1,144 @@
+// VA-works デスクトップ版(Electron)。Web 版の画面を同梱して開き、Windows のダイアログ・.vawk の関連付けに対応する。
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
+const fs = require("fs");
+const path = require("path");
+
+const isVawk = (p) => typeof p === "string" && p.toLowerCase().endsWith(".vawk");
+const vawkFromArgs = (args) => args.slice(1).find((a) => isVawk(a) && fs.existsSync(a));
+
+let win = null;
+let pendingOpen = vawkFromArgs(process.argv) || null; // 起動時に渡された .vawk(まだ画面の準備ができていない)
+let rendererReady = false;
+
+// 画面から書き込み・読み込みできるのは、ダイアログで選んだ/OS が渡したファイルと、選んだフォルダの中だけ
+const allowedFiles = new Set();
+const allowedDirs = new Set();
+const norm = (p) => path.resolve(p).toLowerCase();
+const inAllowedDir = (p) => [...allowedDirs].some((d) => norm(p).startsWith(d + path.sep));
+const canTouch = (p) => typeof p === "string" && (allowedFiles.has(norm(p)) || inAllowedDir(p));
+
+// ---- 設定(選んだ出力フォルダなど)の保存 ----
+const configPath = () => path.join(app.getPath("userData"), "desktop-config.json");
+function readConfig() { try { return JSON.parse(fs.readFileSync(configPath(), "utf8")); } catch (e) { return {}; } }
+function writeConfig(c) { try { fs.writeFileSync(configPath(), JSON.stringify(c)); } catch (e) { /* 保存できなくても動く */ } }
+
+function sendOpen(p) {
+  if (!win || !rendererReady) { pendingOpen = p; return; }
+  allowedFiles.add(norm(p));
+  win.webContents.send("vawk:open-file", p);
+  if (win.isMinimized()) win.restore();
+  win.focus();
+}
+
+// 2つ目の起動は、すでに開いているアプリに .vawk を渡して終わる
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", (_e, argv) => {
+    const p = vawkFromArgs(argv);
+    if (p) sendOpen(p);
+    else if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId("com.vaworks.desktop");
+    Menu.setApplicationMenu(null);
+    createWindow();
+  });
+  app.on("window-all-closed", () => app.quit());
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 960,
+    minHeight: 600,
+    title: "VA-works",
+    backgroundColor: "#ffffff",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "build", "icon.png"),
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, "app", "index.html"));
+
+  // 外のサイトへのリンクは、アプリの中ではなく標準のブラウザで開く
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => {
+    if (!url.startsWith("file://")) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); }
+  });
+
+  // 未保存の変更があるまま閉じようとしたとき(画面側が beforeunload で止める)に、確認を出す
+  win.webContents.on("will-prevent-unload", (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "question",
+      buttons: ["キャンセル", "破棄して閉じる"],
+      defaultId: 0,
+      cancelId: 0,
+      title: "VA-works",
+      message: "未保存の変更があります。破棄して閉じますか?",
+    });
+    if (choice === 1) e.preventDefault(); // 閉じる(unload を許可)
+  });
+  win.on("closed", () => { win = null; rendererReady = false; });
+}
+
+// ---- 画面からの依頼 ----
+ipcMain.on("vawk:ready", () => {
+  rendererReady = true;
+  if (pendingOpen) { const p = pendingOpen; pendingOpen = null; sendOpen(p); }
+});
+
+ipcMain.handle("vawk:open-dialog", async () => {
+  const r = await dialog.showOpenDialog(win, { title: "VA-works ファイルを開く", properties: ["openFile"], filters: [{ name: "VA-works ファイル", extensions: ["vawk"] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  allowedFiles.add(norm(r.filePaths[0]));
+  return r.filePaths[0];
+});
+
+ipcMain.handle("vawk:save-dialog", async (_e, suggestedName) => {
+  const last = readConfig().lastDir;
+  const safe = path.basename(suggestedName || "").replace(/[\\/:*?"<>|]/g, "_") || "va-works.vawk";
+  const r = await dialog.showSaveDialog(win, { title: "保存", defaultPath: path.join(last && fs.existsSync(last) ? last : app.getPath("documents"), safe), filters: [{ name: "VA-works ファイル", extensions: ["vawk"] }] });
+  if (r.canceled || !r.filePath) return null;
+  allowedFiles.add(norm(r.filePath));
+  writeConfig(Object.assign(readConfig(), { lastDir: path.dirname(r.filePath) }));
+  return r.filePath;
+});
+
+ipcMain.handle("vawk:pick-folder", async () => {
+  const r = await dialog.showOpenDialog(win, { title: "出力先のフォルダを選ぶ", properties: ["openDirectory", "createDirectory"] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const dir = r.filePaths[0];
+  allowedDirs.add(norm(dir));
+  writeConfig(Object.assign(readConfig(), { folder: dir }));
+  return dir;
+});
+
+ipcMain.handle("vawk:saved-folder", async () => {
+  const dir = readConfig().folder;
+  if (!dir || !fs.existsSync(dir)) return null;
+  allowedDirs.add(norm(dir));
+  return dir;
+});
+
+ipcMain.handle("vawk:path-in-folder", async (_e, dir, name) => {
+  if (!allowedDirs.has(norm(String(dir)))) throw new Error("このフォルダには保存できません");
+  const base = path.basename(String(name));
+  if (!base || base !== String(name) || base.startsWith(".")) throw new Error("ファイル名が正しくありません");
+  return path.join(dir, base);
+});
+
+ipcMain.handle("vawk:read", async (_e, p) => {
+  if (!canTouch(p)) throw new Error("このファイルは開けません");
+  return fs.promises.readFile(p);
+});
+
+ipcMain.handle("vawk:write", async (_e, p, bytes) => {
+  if (!canTouch(p)) throw new Error("このファイルには保存できません");
+  await fs.promises.writeFile(p, Buffer.from(bytes));
+  return true;
+});

@@ -1654,6 +1654,7 @@ function handleDb() {
   });
 }
 async function saveFolderHandle(handle) {
+  if (window.vawkDesktop) { folderHandleCache = handle; return; } // デスクトップアプリは、選んだフォルダをアプリ側(main)が覚える
   try {
     const db = await handleDb();
     await new Promise((res, rej) => {
@@ -1668,6 +1669,11 @@ async function saveFolderHandle(handle) {
 let folderHandleCache = null;
 async function loadFolderHandle() {
   if (folderHandleCache) return folderHandleCache;
+  if (window.vawkDesktop) {
+    const p = await window.vawkDesktop.savedFolder();
+    folderHandleCache = p ? window.__desktopDirHandle(p) : null;
+    return folderHandleCache;
+  }
   try {
     const db = await handleDb();
     folderHandleCache = await new Promise((res, rej) => {
