@@ -1602,7 +1602,7 @@ async function buildPdf(canvas) {
   return new Blob(chunks, { type: "application/pdf" });
 }
 
-function outputFileName(ext) {
+function eventBaseName() {
   // 改行などの制御文字・使えない記号を除き、前後の空白と末尾のドットを取り、長すぎる名前は切る
   let base = String(project.eventName || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -1611,8 +1611,14 @@ function outputFileName(ext) {
     .trim()
     .slice(0, 60)
     .replace(/[. ]+$/, "");
-  if (!base) base = "va-works";
-  return base + "_Ver" + (project.version || 0) + "." + ext;
+  return base || "va-works";
+}
+function outputFileName(ext) {
+  return eventBaseName() + "_Ver" + (project.version || 0) + "." + ext;
+}
+// プロジェクトファイル(.vawk)の名前: イベント名_配線図_Ver.〇.vawk
+function vawkFileName() {
+  return eventBaseName() + "_配線図_Ver." + (project.version || 0) + ".vawk";
 }
 
 async function makeOutputBlob(format) {
@@ -1814,7 +1820,7 @@ function exportBaseName() {
 }
 
 async function buildExportFile(item) {
-  if (item === "vawk") return { name: outputFileName("vawk"), blob: new Blob([projectToVawk()], { type: "application/octet-stream" }) };
+  if (item === "vawk") return { name: vawkFileName(), blob: new Blob([projectToVawk()], { type: "application/octet-stream" }) };
   if (item === "equipment") return { name: exportBaseName().replace(/_Ver\d+$/, "") + "_機材リスト.xlsx", blob: buildEquipmentXlsx() };
   const format = settings.exportFormat;
   return { name: outputFileName(format), blob: await makeOutputBlob(format) };
@@ -2336,7 +2342,7 @@ async function saveProjectFile() {
     let overwritten = !!fh;
     if (!fh && typeof window.showSaveFilePicker === "function") {
       try {
-        fh = await window.showSaveFilePicker({ suggestedName: project.fileName || outputFileName("vawk"), types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
+        fh = await window.showSaveFilePicker({ suggestedName: project.fileName || vawkFileName(), types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
       } catch (e) {
         if (e && e.name === "AbortError") { project.version = prevVersion; return; } // 保存先の選択をやめた
         fh = null; /* 使えなければ、ダウンロードで保存する */
@@ -2355,7 +2361,7 @@ async function saveProjectFile() {
         return toast("ファイルに保存できませんでした: " + (e && e.message ? e.message : e));
       }
     } else {
-      project.fileName = project.fileName || outputFileName("vawk");
+      project.fileName = project.fileName || vawkFileName();
       downloadBlob(blob, project.fileName);
     }
     project.source = "file";
