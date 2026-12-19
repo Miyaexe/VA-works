@@ -9,6 +9,7 @@ const vawkFromArgs = (args) => args.slice(1).find((a) => isVawk(a) && fs.existsS
 let win = null;
 let pendingOpen = vawkFromArgs(process.argv) || null; // 起動時に渡された .vawk(まだ画面の準備ができていない)
 let rendererReady = false;
+let installing = false; // 更新のための終了中は、「未保存」の確認を出さない
 
 // 画面から書き込み・読み込みできるのは、ダイアログで選んだ/OS が渡したファイルと、選んだフォルダの中だけ
 const allowedFiles = new Set();
@@ -73,6 +74,7 @@ function createWindow() {
 
   // 未保存の変更があるまま閉じようとしたとき(画面側が beforeunload で止める)に、確認を出す
   win.webContents.on("will-prevent-unload", (e) => {
+    if (installing) { e.preventDefault(); return; }
     const choice = dialog.showMessageBoxSync(win, {
       type: "question",
       buttons: ["キャンセル", "破棄して閉じる"],
@@ -140,5 +142,42 @@ ipcMain.handle("vawk:read", async (_e, p) => {
 ipcMain.handle("vawk:write", async (_e, p, bytes) => {
   if (!canTouch(p)) throw new Error("このファイルには保存できません");
   await fs.promises.writeFile(p, Buffer.from(bytes));
+  return true;
+});
+
+// ---- 更新(GitHub の Releases にある新しいインストーラーを確認・ダウンロードして入れ替える) ----
+function updater() {
+  const { autoUpdater } = require("electron-updater");
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  return autoUpdater;
+}
+
+ipcMain.handle("vawk:app-version", () => app.getVersion());
+
+ipcMain.handle("vawk:check-update", async () => {
+  const current = app.getVersion();
+  if (!app.isPackaged) return { current, available: false, dev: true }; // 開発中(npm start)は更新しない
+  try {
+    const r = await updater().checkForUpdates();
+    const version = r && r.updateInfo && r.updateInfo.version;
+    const available = !!(r && (r.isUpdateAvailable !== undefined ? r.isUpdateAvailable : version && version !== current));
+    return { current, available, version };
+  } catch (e) {
+    return { current, error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("vawk:download-update", async () => {
+  const u = updater();
+  u.removeAllListeners("download-progress");
+  u.on("download-progress", (p) => { if (win) win.webContents.send("vawk:update-progress", Math.round(p.percent || 0)); });
+  await u.downloadUpdate();
+  return true;
+});
+
+ipcMain.handle("vawk:quit-and-install", async () => {
+  installing = true;
+  setImmediate(() => updater().quitAndInstall(true, true)); // 静かに入れ替えて、終わったら自動で起動する
   return true;
 });

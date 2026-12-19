@@ -69,9 +69,12 @@ jobs:
         run: |
           TAG="desktop-v${{ steps.ver.outputs.version }}"
           FILE="desktop/dist/VA-works-Setup-${{ steps.ver.outputs.version }}.exe"
+          # latest.yml は、アプリが「新しいバージョンがあるか」を調べるのに使う
+          ASSETS=("$FILE" "desktop/dist/latest.yml")
+          [ -f "$FILE.blockmap" ] && ASSETS+=("$FILE.blockmap")
           ls desktop/dist
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$FILE" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" "$FILE" --title "VA-works デスクトップ版 ${{ steps.ver.outputs.version }}" --notes "Windows 用インストーラーです。ダウンロードして実行してください。" --target "${{ github.sha }}"
+            gh release create "$TAG" "${ASSETS[@]}" --title "VA-works デスクトップ版 ${{ steps.ver.outputs.version }}" --notes "Windows 用インストーラーです。ダウンロードして実行してください。" --target "${{ github.sha }}"
           fi

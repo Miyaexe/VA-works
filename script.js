@@ -2514,3 +2514,49 @@ function buildEquipmentXlsx() {
   return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 7, 16, 16] }]);
 }
 
+// ---------- バージョン情報・アップデート(デスクトップ版) ----------
+// ふつうのブラウザ(Web 版)は、開くたびに最新の画面になるので、いつでも最新。
+let updating = false;
+async function refreshVersionInfo() {
+  const cur = $("#ver-current"), st = $("#ver-status"), btn = $("#btn-update");
+  btn.hidden = true;
+  const d = window.vawkDesktop;
+  if (!d || !d.appVersion) {
+    cur.textContent = "Web版";
+    st.textContent = "最新のバージョンです";
+    return;
+  }
+  if (updating) return;
+  const current = await d.appVersion();
+  cur.textContent = "現在のバージョン: " + current;
+  st.textContent = "更新を確認しています...";
+  const r = await d.checkUpdate();
+  if (updating) return;
+  if (r && r.error) st.textContent = "更新を確認できませんでした(インターネットに接続されているか確認してください)";
+  else if (r && r.available) { st.textContent = "新しいバージョン " + r.version + " があります"; btn.hidden = false; }
+  else st.textContent = "最新のバージョンです";
+}
+
+$("#btn-update").addEventListener("click", async () => {
+  const d = window.vawkDesktop, btn = $("#btn-update"), st = $("#ver-status");
+  if (!d || updating) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。更新するとアプリが再起動し、保存していない変更は失われます。\n更新しますか?", "更新する"))) return;
+  updating = true;
+  btn.disabled = true;
+  st.textContent = "ダウンロードしています... 0%";
+  d.onUpdateProgress((pct) => { st.textContent = "ダウンロードしています... " + pct + "%"; });
+  try {
+    await d.downloadUpdate();
+    st.textContent = "更新しています。アプリが再起動します...";
+    skipUnloadWarn = true; // 再起動のとき「変更が保存されていません」を出さない
+    await d.quitAndInstall();
+  } catch (e) {
+    updating = false;
+    skipUnloadWarn = false;
+    btn.disabled = false;
+    st.textContent = "更新に失敗しました: " + (e && e.message ? e.message : e);
+  }
+});
+
+// 設定を開くたびに、新しいバージョンがないか確認する
+$("#btn-settings").addEventListener("click", () => { refreshVersionInfo(); });

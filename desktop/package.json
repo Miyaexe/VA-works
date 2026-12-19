@@ -58,6 +58,16 @@
         "description": "VA-works プロジェクトファイル",
         "role": "Editor"
       }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Miyaexe",
+        "repo": "VA-works"
+      }
     ]
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9"
   }
 }
