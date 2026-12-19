@@ -110,6 +110,8 @@ const I18N_EXACT = {
   "現在のユーザー名": "Current username", "新しいユーザー名": "New username", "ユーザー名を変更": "Change username",
   "ユーザー名の変更": "Change username", "パスワードの変更": "Change password",
   "現在のパスワード": "Current password", "新しいパスワード": "New password", "新しいパスワード(確認)": "New password (confirm)", "パスワードを変更": "Change password",
+  "機材リストをExcelで保存": "Save equipment list (Excel)", "シート上の機材をExcelファイルで保存": "Save the equipment on the sheet as an Excel file", "シート上に機材がありません": "There is no equipment on the sheet",
+  "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "この端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
   "現在のユーザー名と同じです": "That is already your username",
   "ユーザー名を変更しました": "Username changed", "パスワードを変更しました": "Password changed",

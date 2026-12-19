@@ -723,6 +723,35 @@ function shiftedWire(d, p) {
 
 // ---------- キャンバス操作(ドラッグ / 接続) ----------
 let drag = null;
+let dropTargetId = null; // カードをほかのカードの上に重ねて離すと、アクセサリーとして登録する(判定はマウスカーソルの位置)
+
+// カーソル位置(シート上の座標 p)にある、exceptId 以外のカード(いちばん手前のもの)
+function cardUnderPoint(p, exceptId) {
+  for (let i = project.cards.length - 1; i >= 0; i--) {
+    const c = project.cards[i];
+    if (c.id === exceptId) continue;
+    const L = layoutCard(c);
+    if (p.x >= c.x && p.x <= c.x + L.w && p.y >= c.y && p.y <= c.y + L.h) return c;
+  }
+  return null;
+}
+
+async function registerAsAccessory(dragged, target, origin) {
+  const hasConn = project.connections.some((cn) => cn.from.card === dragged.id || cn.to.card === dragged.id);
+  const name = cardName(dragged);
+  const tname = cardName(target);
+  if (hasConn && !(await askConfirm("「" + name + "」を「" + tname + "」のアクセサリーにします。\n接続している配線は外れ、シートからカードは消えます。よろしいですか?", "登録する"))) {
+    dragged.x = origin.x; dragged.y = origin.y; // やめたときは元の場所に戻す
+    draw();
+    return;
+  }
+  target.accessories = target.accessories || [];
+  target.accessories.push(name);
+  removeCard(dragged.id);
+  selectedCardId = target.id;
+  render();
+  toast("「" + name + "」を「" + tname + "」のアクセサリーに登録しました");
+}
 
 function svgPoint(e) {
   const pt = svg.createSVGPoint();
@@ -852,7 +881,7 @@ svg.addEventListener("pointerdown", (e) => {
     const id = cardEl.getAttribute("data-card-id");
     const c = getCard(id);
     const p = svgPoint(e);
-    drag = { type: "card", id: id, dx: p.x - c.x, dy: p.y - c.y, moved: false };
+    drag = { type: "card", id: id, dx: p.x - c.x, dy: p.y - c.y, ox: c.x, oy: c.y, moved: false };
     if (selectedCardId !== id) {
       selectedCardId = id;
       render();
@@ -890,6 +919,8 @@ window.addEventListener("pointermove", (e) => {
     c.x = clamp(p.x - drag.dx, -CANVAS_LIMIT, CANVAS_LIMIT);
     c.y = clamp(p.y - drag.dy, -CANVAS_LIMIT, CANVAS_LIMIT);
     drag.moved = true;
+    const over = cardUnderPoint(p, drag.id);
+    dropTargetId = over ? over.id : null;
     scheduleDraw();
   } else if (drag.type === "resize") {
     const c = getCard(drag.id);
@@ -939,6 +970,18 @@ window.addEventListener("pointerup", (e) => {
       markDirty();
       draw();
     }
+    return;
+  }
+  if (d.type === "card" && d.moved) {
+    const target = dropTargetId && getCard(dropTargetId);
+    const dragged = getCard(d.id);
+    dropTargetId = null;
+    if (target && dragged && target.id !== dragged.id) {
+      const over = cardUnderPoint(svgPoint(e), dragged.id); // 離した位置でもう一度判定する
+      if (over && over.id === target.id) { registerAsAccessory(dragged, target, { x: d.ox, y: d.oy }); return; }
+    }
+    markDirty();
+    draw();
     return;
   }
   if (d.type === "card" || d.type === "resize") {
@@ -1569,7 +1612,10 @@ function downloadBlob(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 10000);
 }
 
 async function exportPng() {
@@ -1756,11 +1802,11 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", favorites: [] };
+let settings = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", favorites: [] };
+const ACCOUNT_KEYS = ["saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "download", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
@@ -1770,6 +1816,7 @@ function readSettingsObj(o) {
   if (o.exportSize in EXPORT_SIZES) settings.exportSize = o.exportSize;
   if (Array.isArray(o.favorites)) settings.favorites = o.favorites.filter((x) => typeof x === "string");
   if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
+  if (["light", "dark", "system"].includes(o.theme)) settings.theme = o.theme;
 }
 
 // このブラウザには「選んだフォルダの名前」と、表示のちらつき防止の言語だけを覚える(設定の本体はアカウントに保存)
@@ -1778,6 +1825,7 @@ function loadSettings() {
     const o = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
     if (o && (o.lang === "ja" || o.lang === "en")) settings.lang = o.lang;
+    if (o && ["light", "dark", "system"].includes(o.theme)) settings.theme = o.theme;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
   }
@@ -1785,7 +1833,7 @@ function loadSettings() {
 
 function storeSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme }));
   } catch (e) {
     /* 保存できなくても、このページを開いている間は有効 */
   }
@@ -1800,7 +1848,16 @@ async function pushAccountSettings() {
   if (error) toast("設定をアカウントに保存できませんでした: " + error.message);
 }
 
+// 配線図のシート以外の画面を、ライト/ダークに切り替える(system=この端末の設定に合わせる)
+const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+function applyTheme() {
+  const dark = settings.theme === "dark" || (settings.theme === "system" && darkQuery && darkQuery.matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+}
+if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if (settings.theme === "system") applyTheme(); });
+
 function refreshSettingsUI() {
+  applyTheme();
   applyPrintSize();
   setLanguage(settings.lang);
   applyAutoSave();
@@ -1819,7 +1876,7 @@ async function syncAccountSettings() {
   if (uid === settingsUserId) return;
   settingsUserId = uid;
   if (!uid) {
-    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang, favorites: [] });
+    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang, theme: settings.theme, favorites: [] });
     refreshSettingsUI();
     return;
   }
@@ -1836,7 +1893,7 @@ async function syncAccountSettings() {
 }
 
 function storeSettingsLocalOnly() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang })); } catch (e) { /* 無視 */ }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme })); } catch (e) { /* 無視 */ }
 }
 
 function applyAutoSave() {
@@ -1865,6 +1922,7 @@ function updateAccountUI() {
   $("#acct-in").hidden = !user;
   $("#acct-cur").textContent = displayName();
   document.querySelectorAll('input[name="lang"]').forEach((r) => { r.checked = r.value === settings.lang; });
+  document.querySelectorAll('input[name="theme"]').forEach((r) => { r.checked = r.value === settings.theme; });
 }
 const acctMsg = (id, text, ok) => {
   const el = $(id);
@@ -1919,6 +1977,15 @@ $("#acct-pw-btn").addEventListener("click", async () => {
   acctMsg("#acct-pw-msg", "パスワードを変更しました", true);
   toast("パスワードを変更しました");
 });
+
+document.querySelectorAll('input[name="theme"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.theme = r.value;
+    applyTheme();
+    storeSettings();
+  })
+);
 
 document.querySelectorAll('input[name="lang"]').forEach((r) =>
   r.addEventListener("change", () => {
@@ -2091,6 +2158,7 @@ async function init() {
   buildGroupTabs();
   rebuildCategoryFilter();
   loadSettings();
+  applyTheme();
   applyPrintSize();
   i18nStart();
   setLanguage(settings.lang);
@@ -2283,3 +2351,66 @@ async function openVawkFile(file) {
 $("#btn-save-file").addEventListener("click", saveVawkFile);
 $("#btn-open-file").addEventListener("click", () => { $("#vawk-input").value = ""; $("#vawk-input").click(); });
 $("#vawk-input").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) openVawkFile(f); });
+
+// ---------- 機材リスト(Excel) ----------
+// シート上のカードを、同じ機材(カテゴリ・名前・メーカー・消費電力が同じもの)ごとにまとめて台数を数える
+function equipmentRows() {
+  const map = new Map();
+  project.cards.forEach((c) => {
+    const e = c.equipment || {};
+    const item = { group: groupOf(e.category || ""), category: e.category || "", name: c.name || e.name || "", maker: e.maker || "", power: Number(e.power_w) || 0 };
+    const key = JSON.stringify([item.category, item.name, item.maker, item.power]);
+    const cur = map.get(key);
+    if (cur) cur.qty++; else map.set(key, Object.assign(item, { qty: 1 }));
+  });
+  const order = (g) => { const i = CATEGORY_GROUPS.findIndex((x) => x.name === g); return i < 0 ? 99 : i; };
+  return [...map.values()].sort((a, b) => order(a.group) - order(b.group) || CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name, "ja"));
+}
+
+function buildEquipmentXlsx() {
+  const rows = equipmentRows();
+  const T = 2, B = 3, BB = 4, C = 5;
+  const head = ["No.", "大枠", "カテゴリ", "製品名", "メーカー", "台数", "消費電力(W/台)", "消費電力(W/合計)"];
+  const data = [
+    [{ v: "機材リスト", s: 1 }],
+    ["イベント名", project.eventName || ""],
+    ["会場名", project.venue || ""],
+    ["作成者", project.author || ""],
+    ["Ver.", project.version ? "Ver." + project.version : ""],
+    ["作成日", new Date().toLocaleDateString("ja-JP")],
+    [],
+    head.map((h) => ({ v: h, s: T })),
+  ];
+  const first = data.length + 1;
+  rows.forEach((r, i) => {
+    const n = data.length + 1;
+    data.push([{ v: i + 1, s: C }, { v: r.group, s: B }, { v: r.category, s: B }, { v: r.name, s: B }, { v: r.maker, s: B }, { v: r.qty, s: C }, { v: r.power, s: C }, { v: r.qty * r.power, s: C, f: "F" + n + "*G" + n }]);
+  });
+  const last = data.length;
+  const totalQty = rows.reduce((s, r) => s + r.qty, 0);
+  const totalPower = Math.round(rows.reduce((s, r) => s + r.qty * r.power, 0) * 100) / 100;
+  data.push([{ v: "合計", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: "", s: BB }, { v: totalQty, s: BB, f: "SUM(F" + first + ":F" + last + ")" }, { v: "", s: BB }, { v: totalPower, s: BB, f: "SUM(H" + first + ":H" + last + ")" }]);
+  return XLSX_LIB.build([{ name: "機材リスト", rows: data, widths: [6, 10, 18, 30, 18, 7, 16, 16] }]);
+}
+
+async function saveEquipmentXlsx() {
+  if (!project.cards.length) return toast("シート上に機材がありません");
+  let blob;
+  try { blob = buildEquipmentXlsx(); } catch (e) { return toast("Excelファイルを作れませんでした"); }
+  const name = outputFileName("xlsx").replace(/_Ver\d+\.xlsx$/, "") + "_機材リスト.xlsx";
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Excel ブック", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
+      const w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+      return toast("「" + fh.name + "」に保存しました");
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      /* 使えなければ、ダウンロードで保存する */
+    }
+  }
+  downloadBlob(blob, name);
+  toast("「" + name + "」をダウンロードしました");
+}
+$("#btn-eq-xlsx").addEventListener("click", saveEquipmentXlsx);

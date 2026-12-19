@@ -592,6 +592,7 @@ function renderDiagram(svg, project, opts) {
     g.appendChild(
       svgEl("rect", { x: 0, y: 0, width: L.w, height: L.h, rx: 6, fill: "#ffffff", stroke: sel ? "#1c7ed6" : "#495057", "stroke-width": sel ? 3 : 1.2 })
     );
+    if (typeof dropTargetId !== "undefined" && dropTargetId === c.id) g.appendChild(svgEl("rect", { x: -4, y: -4, width: L.w + 8, height: L.h + 8, rx: 9, fill: "rgba(47,158,68,0.10)", stroke: "#2f9e44", "stroke-width": 3, "stroke-dasharray": "7 4", "pointer-events": "none" }));
     const headFill = isAudioCategory(c.equipment.category) ? "#e3f6e8" : "#e4edff";
     g.appendChild(svgEl("rect", { x: 1, y: 1, width: L.w - 2, height: HEADER_H - 2, rx: 5, fill: headFill }));
     g.appendChild(svgEl("rect", { x: 1, y: HEADER_H - 8, width: L.w - 2, height: 7, fill: headFill }));

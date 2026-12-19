@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VA-works 配線図作成</title>
+  <script>try{var t=(JSON.parse(localStorage.getItem("va-works-settings"))||{}).theme;document.documentElement.setAttribute("data-theme",t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light")}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -52,6 +53,7 @@
         <button id="zoom-out" type="button">－</button>
         <button id="zoom-fit" type="button">画面に合わせる</button>
         <button id="zoom-in" type="button">＋</button>
+        <button id="btn-eq-xlsx" type="button" title="シート上の機材をExcelファイルで保存">機材リストをExcelで保存</button>
         <span id="total-power" class="total"></span>
       </div>
       <div class="canvas-scroll" id="canvas-scroll">
@@ -188,6 +190,12 @@
             <label><input type="radio" name="lang" value="ja"> 日本語 (Japanese)</label>
             <label><input type="radio" name="lang" value="en"> English</label>
           </section>
+          <section class="set-sec">
+            <h3>テーマ</h3>
+            <label><input type="radio" name="theme" value="light"> ライト</label>
+            <label><input type="radio" name="theme" value="dark"> ダーク</label>
+            <label><input type="radio" name="theme" value="system"> この端末の設定に合わせる</label>
+          </section>
         </div>
         <div data-pane="account" hidden>
           <div id="acct-in" hidden>
@@ -245,6 +253,7 @@
   <script src="constants.js"></script>
   <script src="i18n.js"></script>
   <script src="diagram.js"></script>
+  <script src="xlsx.js"></script>
   <script src="script.js"></script>
   <script src="release.js"></script>
 </body>
