@@ -179,6 +179,7 @@
         <button type="button" role="tab" data-tab="general" class="active">General</button>
         <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
+        <button type="button" role="tab" data-tab="categories" id="tab-categories" hidden>カテゴリー</button>
       </nav>
       <div class="set-pane">
         <div data-pane="general">
@@ -216,6 +217,20 @@
               <div class="acct-actions"><button type="button" id="acct-pw-btn">パスワードを変更</button><span id="acct-pw-msg" class="msg"></span></div>
             </section>
           </div>
+        </div>
+        <div data-pane="categories" hidden>
+          <section class="set-sec">
+            <h3>カテゴリーの追加</h3>
+            <div class="cat-row">
+              <input id="cat-new-name" type="text" maxlength="40" placeholder="カテゴリー名">
+              <select id="cat-new-grp"><option value="Visual">Visual</option><option value="Audio">Audio</option></select>
+              <button type="button" id="cat-add" class="primary">追加</button>
+            </div>
+          </section>
+          <section class="set-sec">
+            <h3>カテゴリーの編集</h3>
+            <div id="cat-list"></div>
+          </section>
         </div>
         <div data-pane="save" hidden>
           <section class="set-sec">
