@@ -1115,7 +1115,7 @@ function buildCategorySelect(selected) {
   const cur = selected || sel.value;
   sel.innerHTML = "";
   CATEGORY_GROUPS.forEach((g) => sel.append(h("optgroup", { label: g.name }, g.categories.map((c) => h("option", { value: c }, c)))));
-  sel.append(h("option", { value: NEW_VAL }, "＋ NewCategory"));
+  if (window.IS_DEV_SITE) sel.append(h("option", { value: NEW_VAL }, "＋ NewCategory")); // 公開用サイトでは出さない
   sel.value = CATEGORIES.includes(cur) ? cur : CATEGORIES[0];
   sel.dataset.prev = sel.value;
   updateDanteBar();
