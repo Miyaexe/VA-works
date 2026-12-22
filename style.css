@@ -340,3 +340,12 @@ html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 .ver-notes { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #dee2e6; border-radius: 6px; background: #f8f9fa; font-size: 13px; }
 .update-notes-label { font-size: 12px; color: #868e96; margin-top: 8px; }
 #update-dialog { min-width: 360px; max-width: 520px; }
+.dup-item { display: flex; flex-direction: column; gap: 2px; }
+.dup-detail { margin: 0 0 2px 28px; font-size: 12px; }
+.dup-detail summary { cursor: pointer; color: #1971c2; }
+.dup-detail table { border-collapse: collapse; margin-top: 4px; }
+.dup-detail th { text-align: left; font-weight: normal; color: #868e96; padding: 2px 10px 2px 0; vertical-align: top; white-space: nowrap; }
+.dup-detail td { padding: 2px 0; }
+.dup-new { margin-top: 2px; padding-top: 6px; border-top: 1px dashed #ced4da; }
+.dup-new .dup-detail { margin-left: 0; }
+#dup-options { max-height: 60vh; overflow: auto; }

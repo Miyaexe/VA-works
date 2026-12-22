@@ -1272,19 +1272,32 @@ function findDuplicateEquipment(name, exceptId) {
   const k = normName(name);
   return (equipmentList || []).filter((e) => e.id !== exceptId && normName(e.name) === k);
 }
+// 機材の登録情報(カテゴリー・メーカー・定格・コネクター)を、開閉できる表で見せる
+function equipmentDetails(e, label) {
+  const val = (v, u) => (v == null || v === "" ? "—" : v + (u || ""));
+  const ports = (e.ports || []).map((p) => (p.io || "") + " " + (p.kind ? p.kind + " " : "") + (p.type || "") + " × " + (p.qty || 1));
+  const row = (k, v) => h("tr", {}, h("th", {}, k), h("td", {}, v));
+  return h("details", { class: "dup-detail" }, h("summary", {}, label),
+    h("table", {}, row("製品名", e.name || "—"), row("メーカー", e.maker || "—"), row("カテゴリー", e.category || "—"),
+      row("定格電圧", val(e.rated_voltage, " V")), row("定格電流", val(e.rated_current, " A")), row("消費電力", val(e.power_w, " W")),
+      row("コネクター", ports.length ? h("div", {}, ports.map((t) => h("div", {}, t))) : "—")));
+}
 // 選択肢: 既存の機材のid(それを上書き) / "new"(別の機材として登録) / "keep"(編集中の機材をそのまま保存) / null(キャンセル)
 function askDuplicate(payload, dups, editing) {
   return new Promise((resolve) => {
     const dlg = $("#dup-dialog");
     const list = $("#dup-options");
     list.innerHTML = "";
-    const opt = (value, title, sub, checked) => h("label", { class: "dup-opt" },
-      h("input", { type: "radio", name: "dup-choice", value, checked }),
-      h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null));
+    const opt = (value, title, sub, checked, detail) => h("div", { class: "dup-item" },
+      h("label", { class: "dup-opt" },
+        h("input", { type: "radio", name: "dup-choice", value, checked }),
+        h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null)),
+      detail ? equipmentDetails(detail, "登録されている内容を見る") : null);
     const desc = (e) => [e.maker, e.category, e.power_w != null ? e.power_w + " W" : ""].filter(Boolean).join(" / ");
-    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0)));
-    list.append(opt("new", editing ? "別の機材として新しく登録する" : "別の機材として新しく登録する", "同じ名前の機材が複数になります", false));
-    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true));
+    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0, e)));
+    list.append(opt("new", "別の機材として新しく登録する", "同じ名前の機材が複数になります", false, null));
+    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true, null));
+    list.append(h("div", { class: "dup-item dup-new" }, equipmentDetails(payload, "いま入力した内容を見る")));
     $("#dup-message").textContent = tr("同じ名前の機材がすでに登録されています。どうしますか?");
     const ok = $("#dup-ok"), cancel = $("#dup-cancel");
     const done = (v) => { ok.onclick = null; cancel.onclick = null; dlg.oncancel = null; if (dlg.open) dlg.close(); resolve(v); };
