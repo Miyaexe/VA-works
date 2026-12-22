@@ -319,3 +319,15 @@ html[data-theme="dark"] dialog.export .set-group { border-color: #495057; color:
 html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 
 .ver-line { margin: 4px 0; }
+
+/* ---- カテゴリー管理(設定) ---- */
+.cat-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.cat-row input[type="text"] { flex: 1; min-width: 0; }
+.cat-count { min-width: 40px; text-align: right; color: #868e96; font-size: 12px; }
+.cat-grp { margin: 12px 0 2px; color: #1971c2; font-size: 13px; }
+.cat-row select { width: 92px; flex: none; }
+.cat-row button { flex: none; white-space: nowrap; }
+.cat-handle { cursor: grab; color: #adb5bd; padding: 0 4px; user-select: none; letter-spacing: -2px; }
+.cat-row.dragging { opacity: 0.4; }
+.cat-row.drop-before { box-shadow: 0 -2px 0 #1971c2; }
+.cat-row.drop-after { box-shadow: 0 2px 0 #1971c2; }

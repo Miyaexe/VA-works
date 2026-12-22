@@ -18,6 +18,27 @@ const CATEGORY_GROUPS = [
 ];
 const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.categories);
 
+// データベースの「categories」(管理者が編集できる)から、カテゴリーの一覧を作り直す
+// rows: [{ name, grp, sort, aliases }] / extra: custom_options にあった(まだ表に移っていない)カテゴリー
+const CATEGORY_ALIAS = {}; // 変更前の名前 → いまの名前
+function setCategories(rows, extra) {
+  CATEGORY_GROUPS.forEach((g) => { g.categories.length = 0; });
+  Object.keys(CATEGORY_ALIAS).forEach((k) => delete CATEGORY_ALIAS[k]);
+  [...rows].sort((a, b) => (a.sort || 0) - (b.sort || 0) || String(a.name).localeCompare(String(b.name))).forEach((r) => {
+    const g = CATEGORY_GROUPS.find((x) => x.name === r.grp) || CATEGORY_GROUPS[0];
+    if (!CATEGORY_GROUPS.some((x) => x.categories.includes(r.name))) g.categories.push(r.name);
+    (r.aliases || []).forEach((a) => { CATEGORY_ALIAS[a] = r.name; });
+  });
+  (extra || []).forEach((r) => {
+    if (CATEGORY_GROUPS.some((x) => x.categories.includes(r.value))) return;
+    (CATEGORY_GROUPS.find((x) => x.name === r.dir) || CATEGORY_GROUPS[0]).categories.push(r.value);
+  });
+  CATEGORIES.length = 0;
+  CATEGORY_GROUPS.forEach((g) => CATEGORIES.push(...g.categories));
+}
+// 名前が変わったカテゴリーを、いまの名前にそろえる(古い配線図のカード用)
+function canonCategory(c) { return CATEGORY_ALIAS[c] || c; }
+
 // カテゴリが属する大枠の名前(どちらにも属さなければ空文字)
 function groupOf(category) {
   const g = CATEGORY_GROUPS.find((x) => x.categories.includes(category));

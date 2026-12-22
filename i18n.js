@@ -113,6 +113,7 @@ const I18N_EXACT = {
   "出力する内容": "Items to export", "プロジェクトファイル(.vawk)": "Project file (.vawk)", "配線図": "Wiring diagram", "機材リスト(Excel)": "Equipment list (Excel)", "配線図の出力設定": "Wiring diagram export settings", "ZIPで出力": "Export as ZIP",
   "バージョン情報": "Version info", "最新のバージョンです": "You are on the latest version.", "アップデート": "Update", "更新を確認しています...": "Checking for updates...",
   "走査方式": "Scan type", "未選択": "Not set", "プログレッシブ": "Progressive", "インターレース": "Interlaced",
+  "カテゴリー": "Categories", "カテゴリーの追加": "Add category", "カテゴリーの編集": "Edit categories", "カテゴリー名": "Category name", "追加": "Add", "削除": "Delete",
   "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "この端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
   "現在のユーザー名と同じです": "That is already your username",

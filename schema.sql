@@ -136,3 +136,9 @@ create index if not exists custom_options_created_by_idx on public.custom_option
 create index if not exists equipment_created_by_idx on public.equipment (created_by);
 create index if not exists projects_user_id_idx on public.projects (user_id);
 -- ※ 既存の各ポリシーは auth.uid() を (select auth.uid()) に書き換え済み(本番に適用済み)
+
+-- ⑨ カテゴリー(管理者だけが名前の変更・大枠の移動・削除ができる。追加はログインユーザー)
+-- 本番に適用済み(migration: categories_table_admin_editable)。最初のカテゴリーも categories に入っている。
+-- ・public.categories(name, grp = Visual/Audio, sort, aliases = 変更前の名前の一覧)
+-- ・public.admin_rename_category(old_name, new_name): 名前を変え、equipment.category も書き換える(管理者のみ)
+-- ・public.admin_delete_category(cat_name): 使っている機材があれば削除しない(管理者のみ)

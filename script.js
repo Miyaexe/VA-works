@@ -1091,7 +1091,9 @@ async function addOption(field, title, existing, extra) {
   const value = r.name;
   const dup = existing.find((x) => x.toLowerCase() === value.toLowerCase());
   if (dup) { toast("「" + dup + "」はすでにあります"); return dup; }
-  const { error } = await sb.from("custom_options").insert({ field, value, dir: r.extra });
+  const { error } = field === "category"
+    ? await sb.from("categories").insert({ name: value, grp: r.extra === "Audio" ? "Audio" : "Visual", sort: CATEGORIES.length + 1 })
+    : await sb.from("custom_options").insert({ field, value, dir: r.extra });
   if (error) { toast("追加できませんでした: " + error.message); return null; }
   applyCustomOptions([{ field, value, dir: r.extra }]);
   toast("「" + value + "」を追加しました");
@@ -1102,6 +1104,8 @@ async function loadCustomOptions() {
   if (!sb) return;
   const { data } = await sb.from("custom_options").select("*");
   applyCustomOptions(data || []);
+  const cats = await sb.from("categories").select("*");
+  if (cats.data && cats.data.length) setCategories(cats.data, (data || []).filter((r) => r.field === "category"));
   buildCategorySelect();
   rebuildCategoryFilter();
 }
@@ -1332,6 +1336,7 @@ function updateUserUI() {
   } else {
     area.append(h("button", { onClick: openAuth }, "ログイン / 新規登録"));
   }
+  refreshAdmin();
 }
 
 async function signOut() {
@@ -1408,6 +1413,11 @@ async function saveProject(opts) {
   }
 }
 
+function canonCard(c) {
+  if (c && c.equipment && c.equipment.category) c.equipment.category = canonCategory(c.equipment.category);
+  return c;
+}
+
 function applyProjectData(row, version) {
   const d = row.data || {};
   project = {
@@ -1419,7 +1429,7 @@ function applyProjectData(row, version) {
     venue: String(d.venue || ""),
     author: row.author || "",
     version: version,
-    cards: d.cards || [],
+    cards: (d.cards || []).map(canonCard),
     connections: d.connections || [],
   };
   selectedCardId = null;
@@ -2407,7 +2417,7 @@ function sanitizeVawk(o) {
       .map((p) => Object.assign({}, p, { qty: Math.min(64, Math.max(1, parseInt(p.qty, 10) || 1)) }));
     let id = typeof c.id === "string" && c.id && !seen.has(c.id) ? c.id : uid();
     seen.add(id);
-    const card = Object.assign({}, c, {
+    const card = canonCard(Object.assign({}, c, {
       id: id,
       name: str(c.name).slice(0, 200) || str(c.equipment.name).slice(0, 200),
       equipment: Object.assign({}, c.equipment, { name: str(c.equipment.name).slice(0, 200), ports: ports }),
@@ -2415,7 +2425,7 @@ function sanitizeVawk(o) {
       y: clamp(num(c.y, 30), -CANVAS_LIMIT, CANVAS_LIMIT),
       accessories: Array.isArray(c.accessories) ? c.accessories : [],
       scan: c.scan === "progressive" || c.scan === "interlaced" ? c.scan : "",
-    });
+    }));
     if (num(c.w, 0) > 0) card.w = c.w; else delete card.w;
     if (num(c.h, 0) > 0) card.h = c.h; else delete card.h;
     cards.push(card);
@@ -2574,3 +2584,125 @@ $("#btn-update").addEventListener("click", async () => {
 
 // 設定を開くたびに、新しいバージョンがないか確認する
 $("#btn-settings").addEventListener("click", () => { refreshVersionInfo(); });
+
+// ---------- カテゴリーの管理(管理者だけ。設定の「カテゴリー」) ----------
+// 注意: カテゴリーのデータは、開発用と公開用で同じデータベースを使っています。
+let isAdmin = false;
+async function refreshAdmin() {
+  isAdmin = false;
+  // 開発用サイトでだけ使える(公開用サイト・デスクトップ版では、管理者でもタブを出さない)
+  if (sb && user && window.IS_DEV_SITE) {
+    const { data } = await sb.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+    isAdmin = !!data;
+  }
+  $("#tab-categories").hidden = !isAdmin;
+  if (!isAdmin && !$('[data-pane="categories"]').hidden) showSettingsTab("general");
+}
+
+async function reloadCategories() {
+  const { data } = await sb.from("categories").select("*");
+  if (data && data.length) setCategories(data, []);
+  buildCategorySelect();
+  rebuildCategoryFilter();
+  await loadEquipment();
+  render();
+  await renderCategoryAdmin();
+}
+
+async function renderCategoryAdmin() {
+  const box = $("#cat-list");
+  if (!isAdmin) { box.textContent = ""; return; }
+  const [cats, eqs] = await Promise.all([sb.from("categories").select("*").order("sort"), sb.from("equipment").select("category")]);
+  if (cats.error) { box.textContent = "読み込めませんでした: " + cats.error.message; return; }
+  const count = {};
+  (eqs.data || []).forEach((e) => { count[e.category] = (count[e.category] || 0) + 1; });
+  box.innerHTML = "";
+  CATEGORY_GROUPS.forEach((g) => {
+    box.append(h("h4", { class: "cat-grp" }, g.name));
+    const inGrp = cats.data.filter((c) => c.grp === g.name);
+    inGrp.forEach((c) => {
+      const handle = h("span", { class: "cat-handle", draggable: "true", title: "ドラッグで並び替え" }, "⋮⋮");
+      const name = h("input", { type: "text", maxlength: 40, value: c.name, "data-cat": c.name });
+      const grp = h("select", {}, CATEGORY_GROUPS.map((x) => h("option", { value: x.name, selected: x.name === c.grp }, x.name)));
+      const n = count[c.name] || 0;
+      const row = h("div", { class: "cat-row", "data-grp": g.name, "data-row": c.name }, handle, name, grp, h("span", { class: "cat-count" }, n + "件"),
+        h("button", { type: "button", onClick: () => saveCategory(c, name.value.trim(), grp.value) }, "保存"),
+        h("button", { type: "button", class: "danger", onClick: () => deleteCategory(c, n) }, "削除"));
+      handle.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", c.name); e.dataTransfer.effectAllowed = "move";
+        try { e.dataTransfer.setDragImage(row, 10, 10); } catch (_) {}
+        catDrag = { name: c.name, grp: g.name }; row.classList.add("dragging");
+      });
+      handle.addEventListener("dragend", () => { catDrag = null; row.classList.remove("dragging"); box.querySelectorAll(".drop-before,.drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after")); });
+      row.addEventListener("dragover", (e) => {
+        if (!catDrag || catDrag.grp !== g.name || catDrag.name === c.name) return;
+        e.preventDefault();
+        const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+        row.classList.toggle("drop-after", after); row.classList.toggle("drop-before", !after);
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after"));
+      row.addEventListener("drop", (e) => {
+        if (!catDrag || catDrag.grp !== g.name || catDrag.name === c.name) return;
+        e.preventDefault();
+        const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+        moveCategory(cats.data, catDrag.name, c.name, after);
+      });
+      box.append(row);
+    });
+  });
+}
+
+let catDrag = null;
+// from を to の前(または後ろ)に移して、並び順(sort)を保存する
+async function moveCategory(all, from, to, after) {
+  const order = [];
+  CATEGORY_GROUPS.forEach((g) => {
+    let list = all.filter((c) => c.grp === g.name).map((c) => c.name);
+    if (list.includes(from) && list.includes(to)) {
+      list = list.filter((x) => x !== from);
+      list.splice(list.indexOf(to) + (after ? 1 : 0), 0, from);
+    }
+    order.push(...list);
+  });
+  const changed = order.map((name, i) => ({ name, sort: i + 1 })).filter((o) => all.find((c) => c.name === o.name).sort !== o.sort);
+  const results = await Promise.all(changed.map((o) => sb.from("categories").update({ sort: o.sort }).eq("name", o.name)));
+  const bad = results.find((r) => r.error);
+  if (bad) toast("並び替えを保存できませんでした: " + bad.error.message);
+  await reloadCategories();
+}
+
+async function saveCategory(c, newName, newGrp) {
+  if (!newName) return toast("名前を入力してください");
+  if (newName !== c.name) {
+    if (!(await askConfirm("カテゴリー「" + c.name + "」を「" + newName + "」に変更します。\nこのカテゴリーの機材も、すべて新しい名前になります。\n(この変更は公開用のサイトにもすぐ反映されます)", "変更する"))) return;
+    const { error } = await sb.rpc("admin_rename_category", { old_name: c.name, new_name: newName });
+    if (error) return toast("変更できませんでした: " + error.message);
+  }
+  if (newGrp !== c.grp) {
+    const { error } = await sb.from("categories").update({ grp: newGrp }).eq("name", newName);
+    if (error) return toast("大枠を変更できませんでした: " + error.message);
+  }
+  toast("保存しました");
+  await reloadCategories();
+}
+
+async function deleteCategory(c, n) {
+  if (n > 0) return toast("「" + c.name + "」の機材が" + n + "件あるため削除できません。先に機材のカテゴリーを変更してください");
+  if (!(await askConfirm("カテゴリー「" + c.name + "」を削除します。(この変更は公開用のサイトにもすぐ反映されます)", "削除する"))) return;
+  const { error } = await sb.rpc("admin_delete_category", { cat_name: c.name });
+  if (error) return toast("削除できませんでした: " + error.message);
+  toast("削除しました");
+  await reloadCategories();
+}
+
+$("#cat-add").addEventListener("click", async () => {
+  const name = $("#cat-new-name").value.trim();
+  if (!name) return toast("名前を入力してください");
+  if (CATEGORIES.some((x) => x.toLowerCase() === name.toLowerCase())) return toast("「" + name + "」はすでにあります");
+  const { error } = await sb.from("categories").insert({ name, grp: $("#cat-new-grp").value, sort: CATEGORIES.length + 1 });
+  if (error) return toast("追加できませんでした: " + error.message);
+  $("#cat-new-name").value = "";
+  toast("「" + name + "」を追加しました");
+  await reloadCategories();
+});
+document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "categories") renderCategoryAdmin(); }));
