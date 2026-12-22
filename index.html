@@ -152,18 +152,6 @@
     </div>
   </dialog>
 
-  <!-- 保存時のメモ -->
-  <dialog id="save-dialog">
-    <form id="save-form" method="dialog">
-      <h2>保存</h2>
-      <label>メモ(任意・30字まで) <input id="save-note" type="text" maxlength="30" placeholder="例: 配線を修正した" autocomplete="off"></label>
-      <div class="dialog-actions">
-        <button type="button" id="save-cancel">キャンセル</button>
-        <button type="submit" id="save-ok" class="primary">保存</button>
-      </div>
-    </form>
-  </dialog>
-
   <!-- 選択肢の追加 -->
   <dialog id="opt-dialog">
     <form id="opt-form" method="dialog">
@@ -178,19 +166,8 @@
     </form>
   </dialog>
 
-  <!-- プロジェクト一覧 -->
-  <dialog id="projects-dialog" class="wide">
-    <h2>開く</h2>
-    <section class="open-file">
-      <button type="button" id="btn-open-file" class="primary">パソコンのファイルから開く(.vawk)</button>
-      <input type="file" id="vawk-input" accept=".vawk" hidden>
-    </section>
-    <h3>クラウドに保存したプロジェクト</h3>
-    <div id="projects-list"></div>
-    <div class="dialog-actions">
-      <button type="button" id="projects-close">閉じる</button>
-    </div>
-  </dialog>
+  <!-- .vawk を開くためのファイル選択(ファイル選択が使えないブラウザ用) -->
+  <input type="file" id="vawk-input" accept=".vawk" hidden>
 
   <!-- 設定 -->
   <dialog id="settings-dialog" class="settings">
@@ -259,12 +236,8 @@
         </div>
         <div data-pane="save" hidden>
           <section class="set-sec">
-            <h3>保存先</h3>
-            <label><input type="radio" name="save-target" value="cloud"> クラウド</label>
-            <label><input type="radio" name="save-target" value="file"> ファイル(.vawk)</label>
-          </section>
-          <section class="set-sec">
             <h3>自動保存</h3>
+            <p class="muted">いちど .vawk ファイルに保存すると、そのファイルに自動で上書きします。</p>
             <label><input type="radio" name="save-mode" value="manual"> 手動保存のみ</label>
             <label><input type="radio" name="save-mode" value="auto10"> 10分ごとに自動保存</label>
             <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>
@@ -284,7 +257,6 @@
       <div class="set-pane">
         <section class="set-sec">
           <h3>出力する内容</h3>
-          <label><input type="checkbox" name="export-item" value="vawk"> プロジェクトファイル(.vawk)</label>
           <label><input type="checkbox" name="export-item" value="diagram"> 配線図</label>
           <label><input type="checkbox" name="export-item" value="equipment"> 機材リスト(Excel)</label>
         </section>
