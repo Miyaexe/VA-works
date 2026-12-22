@@ -1,6 +1,9 @@
 // 表示言語(日本語 / English)。画面に出る日本語を、English のときだけ画面側で英語に置き換える。
 // 文字列は DOM(画面)に出た時点で置き換えるので、メッセージ・確認ダイアログ・配線図の文字・出力画像も同じ仕組みで切り替わる。
 const I18N_EXACT = {
+  "名前が重複しています": "Duplicate name", "同じ名前の機材がすでに登録されています。どうしますか?": "An item with the same name already exists. What would you like to do?",
+  "この内容で登録": "Register", "別の機材として新しく登録する": "Register as a new item", "同じ名前の機材が複数になります": "There will be several items with the same name",
+  "この機材をそのまま保存する": "Save this item as is", "同じ名前のまま、いまの機材を更新します": "Update the current item, keeping the same name",
   "VA-works 配線図作成": "VA-works Wiring Diagram",
   "メモ(任意・30字まで)": "Note (optional, max 30 chars)", "例: 配線を修正した": "e.g. Fixed wiring",
   "メモは、この保存の版に付きます。「開く」→「履歴」で見られます。": "The note is attached to this saved version. See it under Open → History.",

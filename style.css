@@ -331,3 +331,9 @@ html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 .cat-row.dragging { opacity: 0.4; }
 .cat-row.drop-before { box-shadow: 0 -2px 0 #1971c2; }
 .cat-row.drop-after { box-shadow: 0 2px 0 #1971c2; }
+.dup-options { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; min-width: 320px; }
+.dup-opt { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid #ced4da; border-radius: 6px; cursor: pointer; }
+.dup-opt input { width: auto; margin-top: 3px; }
+.dup-opt span { display: flex; flex-direction: column; gap: 2px; }
+.dup-opt small { color: #868e96; }
+.dup-opt:has(input:checked) { border-color: #1971c2; background: #e7f5ff; }

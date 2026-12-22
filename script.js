@@ -1246,16 +1246,54 @@ $("#eq-form").addEventListener("submit", async (e) => {
     $("#eq-msg").textContent = "製品名を入力してください";
     return;
   }
-  const q = editingEq ? sb.from("equipment").update(payload).eq("id", editingEq.id) : sb.from("equipment").insert(payload);
+  // 同じ名前の機材がすでにあるときは、どう登録するか選んでもらう
+  let targetId = editingEq ? editingEq.id : null;
+  const dups = findDuplicateEquipment(payload.name, editingEq && editingEq.id);
+  if (dups.length) {
+    const choice = await askDuplicate(payload, dups, !!editingEq);
+    if (!choice) return; // キャンセル(入力画面に戻る)
+    if (choice !== "new" && choice !== "keep") targetId = choice; // 既存の機材を上書き
+    else if (choice === "new") targetId = null;
+  }
+  const q = targetId ? sb.from("equipment").update(payload).eq("id", targetId) : sb.from("equipment").insert(payload);
   const { error } = await q;
   if (error) {
     $("#eq-msg").textContent = "保存に失敗しました: " + error.message;
     return;
   }
   $("#eq-dialog").close();
-  toast(editingEq ? "機材を更新しました" : "機材を登録しました");
+  toast(targetId ? "機材を更新しました" : "機材を登録しました");
   await loadEquipment();
 });
+
+// ---------- 同じ名前の機材(重複)の確認 ----------
+const normName = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+function findDuplicateEquipment(name, exceptId) {
+  const k = normName(name);
+  return (equipmentList || []).filter((e) => e.id !== exceptId && normName(e.name) === k);
+}
+// 選択肢: 既存の機材のid(それを上書き) / "new"(別の機材として登録) / "keep"(編集中の機材をそのまま保存) / null(キャンセル)
+function askDuplicate(payload, dups, editing) {
+  return new Promise((resolve) => {
+    const dlg = $("#dup-dialog");
+    const list = $("#dup-options");
+    list.innerHTML = "";
+    const opt = (value, title, sub, checked) => h("label", { class: "dup-opt" },
+      h("input", { type: "radio", name: "dup-choice", value, checked }),
+      h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null));
+    const desc = (e) => [e.maker, e.category, e.power_w != null ? e.power_w + " W" : ""].filter(Boolean).join(" / ");
+    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0)));
+    list.append(opt("new", editing ? "別の機材として新しく登録する" : "別の機材として新しく登録する", "同じ名前の機材が複数になります", false));
+    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true));
+    $("#dup-message").textContent = tr("同じ名前の機材がすでに登録されています。どうしますか?");
+    const ok = $("#dup-ok"), cancel = $("#dup-cancel");
+    const done = (v) => { ok.onclick = null; cancel.onclick = null; dlg.oncancel = null; if (dlg.open) dlg.close(); resolve(v); };
+    ok.onclick = () => { const r = list.querySelector("input:checked"); done(r ? r.value : null); };
+    cancel.onclick = () => done(null);
+    dlg.oncancel = (e) => { e.preventDefault(); done(null); };
+    dlg.showModal();
+  });
+}
 
 // ---------- ログイン / 登録 ----------
 let authMode = "login";
