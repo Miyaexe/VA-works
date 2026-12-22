@@ -337,3 +337,6 @@ html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 .dup-opt span { display: flex; flex-direction: column; gap: 2px; }
 .dup-opt small { color: #868e96; }
 .dup-opt:has(input:checked) { border-color: #1971c2; background: #e7f5ff; }
+.ver-notes { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #dee2e6; border-radius: 6px; background: #f8f9fa; font-size: 13px; }
+.update-notes-label { font-size: 12px; color: #868e96; margin-top: 8px; }
+#update-dialog { min-width: 360px; max-width: 520px; }

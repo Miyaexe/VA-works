@@ -139,6 +139,19 @@
     </div>
   </dialog>
 
+  <!-- アップデートのお知らせ(PCアプリの起動時) -->
+  <dialog id="update-dialog">
+    <h2>アップデートがあります</h2>
+    <p id="update-title" class="confirm-message"></p>
+    <div class="update-notes-label">アップデート内容</div>
+    <div id="update-notes" class="ver-notes"></div>
+    <div id="update-progress" class="ver-line" hidden></div>
+    <div class="dialog-actions">
+      <button type="button" id="update-later">あとで</button>
+      <button type="button" id="update-now" class="primary">アップデート</button>
+    </div>
+  </dialog>
+
   <!-- 保存時のメモ -->
   <dialog id="save-dialog">
     <form id="save-form" method="dialog">
@@ -209,6 +222,7 @@
             <h3>バージョン情報</h3>
             <div id="ver-current" class="ver-line"></div>
             <div id="ver-status" class="ver-line"></div>
+            <div id="ver-notes" class="ver-notes" hidden></div>
             <button type="button" id="btn-update" class="primary" hidden>アップデート</button>
           </section>
         </div>

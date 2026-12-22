@@ -173,10 +173,12 @@
     }
     box.textContent = "";
     const verIn = el("input", { id: "rel-version", type: "text", maxlength: "40", value: st.nextVersion });
-    const notes = el("textarea", { id: "rel-notes", rows: "3", maxlength: "1000", placeholder: "この版のメモ(任意)" });
+    const notes = el("textarea", { id: "rel-notes", rows: "3", maxlength: "1000", placeholder: "例: 機材リストの重複確認を追加しました" });
     const msg = el("p", { class: "msg", id: "rel-msg" });
     const go = el("button", { type: "button", class: "primary", id: "rel-go", disabled: st.sameAsLive }, "公開用サイトに公開する");
     go.addEventListener("click", async () => {
+      if (!notes.value.trim()) { msg.textContent = "アップデート内容を入力してください(PCアプリの更新通知に表示されます)"; notes.focus(); return; }
+      msg.textContent = "";
       const ok = await askConfirm("開発用の内容を公開用サイトに反映します。公開用サイトを使っている人にすぐ反映されます。\n\nバージョン: " + verIn.value, "公開する");
       if (!ok) return;
       go.disabled = true;
@@ -196,7 +198,7 @@
       el("p", {}, "開発用: ", el("code", {}, st.devSha), " / 公開中: ", el("code", {}, st.mainSha), st.live ? "  (最新の記録: " + st.live.version + ")" : ""),
       st.sameAsLive ? el("p", { class: "muted" }, "開発用と公開用は同じ内容です。公開する変更はありません。") : null,
       el("label", { class: "field" }, "バージョン", verIn),
-      el("label", { class: "field" }, "メモ", notes),
+      el("label", { class: "field" }, "アップデート内容(必須・PCアプリの更新通知に表示されます)", notes),
       el("div", { class: "rel-scroll" }, changesView(st.changes)),
       msg,
       el("div", { class: "dialog-actions" }, go)
