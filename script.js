@@ -2590,7 +2590,8 @@ $("#btn-settings").addEventListener("click", () => { refreshVersionInfo(); });
 let isAdmin = false;
 async function refreshAdmin() {
   isAdmin = false;
-  if (sb && user) {
+  // 開発用サイトでだけ使える(公開用サイト・デスクトップ版では、管理者でもタブを出さない)
+  if (sb && user && window.IS_DEV_SITE) {
     const { data } = await sb.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
     isAdmin = !!data;
   }
