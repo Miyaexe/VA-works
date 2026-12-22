@@ -128,6 +128,17 @@
     </div>
   </dialog>
 
+  <!-- 同じ名前の機材があるときの選択 -->
+  <dialog id="dup-dialog">
+    <h2>名前が重複しています</h2>
+    <p id="dup-message" class="confirm-message"></p>
+    <div id="dup-options" class="dup-options"></div>
+    <div class="dialog-actions">
+      <button type="button" id="dup-cancel">キャンセル</button>
+      <button type="button" id="dup-ok" class="primary">この内容で登録</button>
+    </div>
+  </dialog>
+
   <!-- 保存時のメモ -->
   <dialog id="save-dialog">
     <form id="save-form" method="dialog">
