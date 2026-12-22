@@ -2619,15 +2619,56 @@ async function renderCategoryAdmin() {
   box.innerHTML = "";
   CATEGORY_GROUPS.forEach((g) => {
     box.append(h("h4", { class: "cat-grp" }, g.name));
-    cats.data.filter((c) => c.grp === g.name).forEach((c) => {
+    const inGrp = cats.data.filter((c) => c.grp === g.name);
+    inGrp.forEach((c) => {
+      const handle = h("span", { class: "cat-handle", draggable: "true", title: "ドラッグで並び替え" }, "⋮⋮");
       const name = h("input", { type: "text", maxlength: 40, value: c.name, "data-cat": c.name });
       const grp = h("select", {}, CATEGORY_GROUPS.map((x) => h("option", { value: x.name, selected: x.name === c.grp }, x.name)));
       const n = count[c.name] || 0;
-      box.append(h("div", { class: "cat-row" }, name, grp, h("span", { class: "cat-count" }, n + "件"),
+      const row = h("div", { class: "cat-row", "data-grp": g.name, "data-row": c.name }, handle, name, grp, h("span", { class: "cat-count" }, n + "件"),
         h("button", { type: "button", onClick: () => saveCategory(c, name.value.trim(), grp.value) }, "保存"),
-        h("button", { type: "button", class: "danger", onClick: () => deleteCategory(c, n) }, "削除")));
+        h("button", { type: "button", class: "danger", onClick: () => deleteCategory(c, n) }, "削除"));
+      handle.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", c.name); e.dataTransfer.effectAllowed = "move";
+        try { e.dataTransfer.setDragImage(row, 10, 10); } catch (_) {}
+        catDrag = { name: c.name, grp: g.name }; row.classList.add("dragging");
+      });
+      handle.addEventListener("dragend", () => { catDrag = null; row.classList.remove("dragging"); box.querySelectorAll(".drop-before,.drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after")); });
+      row.addEventListener("dragover", (e) => {
+        if (!catDrag || catDrag.grp !== g.name || catDrag.name === c.name) return;
+        e.preventDefault();
+        const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+        row.classList.toggle("drop-after", after); row.classList.toggle("drop-before", !after);
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after"));
+      row.addEventListener("drop", (e) => {
+        if (!catDrag || catDrag.grp !== g.name || catDrag.name === c.name) return;
+        e.preventDefault();
+        const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+        moveCategory(cats.data, catDrag.name, c.name, after);
+      });
+      box.append(row);
     });
   });
+}
+
+let catDrag = null;
+// from を to の前(または後ろ)に移して、並び順(sort)を保存する
+async function moveCategory(all, from, to, after) {
+  const order = [];
+  CATEGORY_GROUPS.forEach((g) => {
+    let list = all.filter((c) => c.grp === g.name).map((c) => c.name);
+    if (list.includes(from) && list.includes(to)) {
+      list = list.filter((x) => x !== from);
+      list.splice(list.indexOf(to) + (after ? 1 : 0), 0, from);
+    }
+    order.push(...list);
+  });
+  const changed = order.map((name, i) => ({ name, sort: i + 1 })).filter((o) => all.find((c) => c.name === o.name).sort !== o.sort);
+  const results = await Promise.all(changed.map((o) => sb.from("categories").update({ sort: o.sort }).eq("name", o.name)));
+  const bad = results.find((r) => r.error);
+  if (bad) toast("並び替えを保存できませんでした: " + bad.error.message);
+  await reloadCategories();
 }
 
 async function saveCategory(c, newName, newGrp) {
