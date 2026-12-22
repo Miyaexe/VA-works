@@ -1,5 +1,5 @@
 // VA-works デスクトップ版(Electron)。Web 版の画面を同梱して開き、Windows のダイアログ・.vawk の関連付けに対応する。
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, net } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -155,6 +155,24 @@ function updater() {
 
 ipcMain.handle("vawk:app-version", () => app.getVersion());
 
+// アップデート内容(公開のときに書いたメモ)。GitHub の Releases の説明文から読む
+function plainNotes(n) {
+  if (!n) return "";
+  if (Array.isArray(n)) n = n.map((x) => (x && x.note) || x).join("\n");
+  return String(n).replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+}
+async function releaseNotes(version, fallback) {
+  try {
+    const res = await net.fetch("https://api.github.com/repos/Miyaexe/VA-works/releases/tags/desktop-v" + version, { headers: { Accept: "application/vnd.github+json", "User-Agent": "VA-works" } });
+    if (res.ok) {
+      const j = await res.json();
+      const b = String(j.body || "").trim();
+      if (b && !/^Windows 用インストーラーです/.test(b)) return b;
+    }
+  } catch (_) { /* 取れなければ下の fallback */ }
+  return plainNotes(fallback);
+}
+
 ipcMain.handle("vawk:check-update", async () => {
   const current = app.getVersion();
   if (!app.isPackaged) return { current, available: false, dev: true }; // 開発中(npm start)は更新しない
@@ -162,7 +180,8 @@ ipcMain.handle("vawk:check-update", async () => {
     const r = await updater().checkForUpdates();
     const version = r && r.updateInfo && r.updateInfo.version;
     const available = !!(r && (r.isUpdateAvailable !== undefined ? r.isUpdateAvailable : version && version !== current));
-    return { current, available, version };
+    const notes = available ? await releaseNotes(version, r.updateInfo.releaseNotes) : "";
+    return { current, available, version, notes };
   } catch (e) {
     return { current, error: String((e && e.message) || e) };
   }

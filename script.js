@@ -2580,8 +2580,8 @@ function buildEquipmentXlsx() {
 // ふつうのブラウザ(Web 版)は、開くたびに最新の画面になるので、いつでも最新。
 let updating = false;
 async function refreshVersionInfo() {
-  const cur = $("#ver-current"), st = $("#ver-status"), btn = $("#btn-update");
-  btn.hidden = true;
+  const cur = $("#ver-current"), st = $("#ver-status"), btn = $("#btn-update"), nt = $("#ver-notes");
+  btn.hidden = true; nt.hidden = true;
   const d = window.vawkDesktop;
   if (!d || !d.appVersion) {
     cur.textContent = "Web版";
@@ -2595,30 +2595,61 @@ async function refreshVersionInfo() {
   const r = await d.checkUpdate();
   if (updating) return;
   if (r && r.error) st.textContent = "更新を確認できませんでした(インターネットに接続されているか確認してください)";
-  else if (r && r.available) { st.textContent = "新しいバージョン " + r.version + " があります"; btn.hidden = false; }
+  else if (r && r.available) {
+    st.textContent = "新しいバージョン " + r.version + " があります"; btn.hidden = false;
+    if (r.notes) { nt.textContent = "アップデート内容\n" + r.notes; nt.hidden = false; }
+  }
   else st.textContent = "最新のバージョンです";
 }
 
-$("#btn-update").addEventListener("click", async () => {
-  const d = window.vawkDesktop, btn = $("#btn-update"), st = $("#ver-status");
+// 更新を入れる(設定のボタンと、起動時のお知らせの両方から使う)。setStatus(文字) で進み具合を出す
+async function runUpdate(setStatus, onFail) {
+  const d = window.vawkDesktop;
   if (!d || updating) return;
   if (dirty && !(await askConfirm("未保存の変更があります。更新するとアプリが再起動し、保存していない変更は失われます。\n更新しますか?", "更新する"))) return;
   updating = true;
-  btn.disabled = true;
-  st.textContent = "ダウンロードしています... 0%";
-  d.onUpdateProgress((pct) => { st.textContent = "ダウンロードしています... " + pct + "%"; });
+  setStatus("ダウンロードしています... 0%");
+  d.onUpdateProgress((pct) => setStatus("ダウンロードしています... " + pct + "%"));
   try {
     await d.downloadUpdate();
-    st.textContent = "更新しています。アプリが再起動します...";
+    setStatus("更新しています。アプリが再起動します...");
     skipUnloadWarn = true; // 再起動のとき「変更が保存されていません」を出さない
     await d.quitAndInstall();
   } catch (e) {
     updating = false;
     skipUnloadWarn = false;
-    btn.disabled = false;
-    st.textContent = "更新に失敗しました: " + (e && e.message ? e.message : e);
+    setStatus("更新に失敗しました: " + (e && e.message ? e.message : e));
+    if (onFail) onFail();
   }
+}
+
+$("#btn-update").addEventListener("click", () => {
+  const btn = $("#btn-update"), st = $("#ver-status");
+  btn.disabled = true;
+  runUpdate((t) => { st.textContent = t; }, () => { btn.disabled = false; });
 });
+
+// PCアプリを起動したとき、新しいバージョンがあればお知らせ(アップデート内容つき)を出す
+async function startupUpdateNotice() {
+  const d = window.vawkDesktop;
+  if (!d || !d.checkUpdate) return;
+  const r = await d.checkUpdate().catch(() => null);
+  if (!r || !r.available || updating) return;
+  const dlg = $("#update-dialog");
+  $("#update-title").textContent = tr("新しいバージョン " + r.version + " があります(いまは " + r.current + ")");
+  $("#update-notes").textContent = r.notes || tr("(アップデート内容の記載はありません)");
+  const prog = $("#update-progress"), now = $("#update-now"), later = $("#update-later");
+  prog.hidden = true; now.disabled = false; later.disabled = false;
+  later.onclick = () => dlg.close();
+  now.onclick = async () => {
+    now.disabled = true; later.disabled = true; prog.hidden = false;
+    await runUpdate((t) => { prog.textContent = t; }, () => { now.disabled = false; later.disabled = false; });
+    if (!updating) { now.disabled = false; later.disabled = false; }
+  };
+  dlg.oncancel = (e) => { if (updating) e.preventDefault(); };
+  dlg.showModal();
+}
+if (window.vawkDesktop && window.vawkDesktop.checkUpdate) setTimeout(startupUpdateNotice, 1500);
 
 // 設定を開くたびに、新しいバージョンがないか確認する
 $("#btn-settings").addEventListener("click", () => { refreshVersionInfo(); });

@@ -62,6 +62,17 @@ jobs:
         working-directory: desktop
         run: npm run dist
 
+      - name: アップデート内容を取り出す
+        shell: bash
+        run: |
+          # 公開(main への反映)のコミットに書かれた「アップデート内容」を、Releases の説明文にする
+          git log -1 --format=%B > msg.txt
+          if grep -q "【アップデート内容】" msg.txt; then
+            sed -n '/【アップデート内容】/,/^開発用 /p' msg.txt | sed '1d;$d' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > notes.txt
+          fi
+          [ -s notes.txt ] || echo "Windows 用インストーラーです。ダウンロードして実行してください。" > notes.txt
+          cat notes.txt
+
       - name: Releases に載せる
         shell: bash
         env:
@@ -76,5 +87,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" "${ASSETS[@]}" --title "VA-works デスクトップ版 ${{ steps.ver.outputs.version }}" --notes "Windows 用インストーラーです。ダウンロードして実行してください。" --target "${{ github.sha }}"
+            gh release create "$TAG" "${ASSETS[@]}" --title "VA-works デスクトップ版 ${{ steps.ver.outputs.version }}" --notes-file notes.txt --target "${{ github.sha }}"
           fi
