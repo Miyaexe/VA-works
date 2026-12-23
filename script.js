@@ -2449,7 +2449,7 @@ async function startupUpdateNotice() {
   const r = await d.checkUpdate().catch(() => null);
   if (!r || !r.available || updating) return;
   const dlg = $("#update-dialog");
-  $("#update-title").textContent = tr("新しいバージョン " + r.version + " があります(いまは " + r.current + ")");
+  $("#update-title").textContent = tr("新しいバージョン " + r.version + " があります(現在のバージョン " + r.current + ")");
   $("#update-notes").textContent = r.notes || tr("(アップデート内容の記載はありません)");
   const prog = $("#update-progress"), now = $("#update-now"), later = $("#update-later");
   prog.hidden = true; now.disabled = false; later.disabled = false;
