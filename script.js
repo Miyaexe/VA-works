@@ -2668,11 +2668,11 @@ document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("
 const SHEET_COLS = [
   { key: "category", label: "カテゴリー", w: 130 }, { key: "name", label: "製品名 *", w: 170 }, { key: "maker", label: "メーカー", w: 120 },
   { key: "volt", label: "電圧(V)", w: 70 }, { key: "amp", label: "電流(A)", w: 70 }, { key: "power", label: "消費電力(W)", w: 90 },
-  { key: "ports", label: "コネクター 例: INPUT HDMI×2, OUTPUT BNC×1", w: 280 },
+  { key: "ports", label: "コネクター(押して選ぶ)", w: 260 },
 ];
 let sheetRows = [];
-const emptySheetRow = () => ({ category: CATEGORIES[0] || "", name: "", maker: "", volt: "", amp: "", power: "", ports: "" });
-const sheetRowEmpty = (r) => !(r.name || r.maker || r.volt || r.amp || r.power || r.ports);
+const emptySheetRow = () => ({ category: CATEGORIES[0] || "", name: "", maker: "", volt: "", amp: "", power: "", ports: [] });
+const sheetRowEmpty = (r) => !(r.name || r.maker || r.volt || r.amp || r.power || (r.ports && r.ports.length));
 
 // コネクターの文字("INPUT HDMI×2, OUTPUT BNC×1")を読み取る。読み取れないときは error を返す
 function parsePortsText(text) {
@@ -2703,15 +2703,18 @@ function renderSheet() {
         CATEGORIES.forEach((x) => el.append(h("option", { value: x }, x)));
         if (r.category && !CATEGORIES.includes(r.category)) el.append(h("option", { value: r.category }, r.category));
         el.value = r.category;
+      } else if (c.key === "ports") {
+        el = h("button", { type: "button", class: "sheet-ports", "data-k": "ports", "data-i": i, title: "押してコネクターを選ぶ", onClick: (e) => openPortsPop(e.currentTarget, r) }, portsSummary(r.ports));
+        el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
       } else {
         el = h("input", { type: "text", "data-k": c.key, "data-i": i, value: r[c.key] || "", inputmode: ["volt", "amp", "power"].includes(c.key) ? "decimal" : "text" });
       }
-      el.addEventListener("input", () => { r[c.key] = el.value; if (c.key === "volt" || c.key === "amp") { if (!r.powerManual) { const p = calcPower(r.volt, r.amp); r.power = p == null ? r.power : String(p); const pe = body.querySelector('input[data-k="power"][data-i="' + i + '"]'); if (pe) pe.value = r.power; } } if (c.key === "power") r.powerManual = true; updateSheetCount(); });
-      el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
+      if (c.key !== "ports") el.addEventListener("input", () => { r[c.key] = el.value; if (c.key === "volt" || c.key === "amp") { if (!r.powerManual) { const p = calcPower(r.volt, r.amp); r.power = p == null ? r.power : String(p); const pe = body.querySelector('input[data-k="power"][data-i="' + i + '"]'); if (pe) pe.value = r.power; } } if (c.key === "power") r.powerManual = true; updateSheetCount(); });
+      if (c.key !== "ports") el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
       tr.append(h("td", { style: "min-width:" + c.w + "px" }, el));
     });
     tr.append(h("td", { class: "sheet-act" },
-      h("button", { type: "button", class: "mini", title: "この行を複製", onClick: () => { sheetRows.splice(i + 1, 0, Object.assign({}, r, { name: "" })); renderSheet(); } }, "複製"),
+      h("button", { type: "button", class: "mini", title: "この行を複製", onClick: () => { sheetRows.splice(i + 1, 0, Object.assign({}, r, { name: "", ports: (r.ports || []).map((p) => Object.assign({}, p)) })); renderSheet(); } }, "複製"),
       h("button", { type: "button", class: "mini", title: "この行を削除", onClick: () => { sheetRows.splice(i, 1); if (!sheetRows.length) sheetRows.push(emptySheetRow()); renderSheet(); } }, "✕")));
     body.append(tr);
   });
@@ -2737,6 +2740,7 @@ function sheetPaste(e, row, col) {
       if (!c) return;
       v = v.trim();
       if (c.key === "category") { const f = CATEGORIES.find((x) => x.toLowerCase() === v.toLowerCase()); if (f) sheetRows[ri].category = f; }
+      else if (c.key === "ports") { const pt = parsePortsText(v); if (pt.ports) sheetRows[ri].ports = pt.ports; }
       else sheetRows[ri][c.key] = v;
       if (c.key === "power") sheetRows[ri].powerManual = true;
     });
@@ -2744,15 +2748,25 @@ function sheetPaste(e, row, col) {
   renderSheet();
 }
 
-function openSheetDialog() {
+function openSheetDialog(prefill) {
   if (!requireLogin()) return;
-  sheetRows = [emptySheetRow(), emptySheetRow(), emptySheetRow(), emptySheetRow(), emptySheetRow()];
+  sheetRows = (prefill || []).map((p) => ({ category: p.category, name: p.name, maker: p.maker || "", volt: p.rated_voltage == null ? "" : String(p.rated_voltage), amp: p.rated_current == null ? "" : String(p.rated_current), power: p.power_w == null ? "" : String(p.power_w), powerManual: p.power_w != null, ports: (p.ports || []).filter((x) => !isDantePort(x)).map((x) => ({ io: x.io, type: x.type, qty: x.qty || 1 })) }));
+  while (sheetRows.length < 5) sheetRows.push(emptySheetRow());
+  closePortsPop();
   $("#sheet-msg").textContent = "";
   renderSheet();
   $("#sheet-dialog").showModal();
 }
-$("#btn-sheet-eq").addEventListener("click", openSheetDialog);
+// 機材登録の画面から「表で登録」へ。入力中の内容(リストに貯めた分も)を表に引き継ぐ
+$("#btn-sheet-eq").addEventListener("click", () => {
+  const typed = readEqForm();
+  const prefill = batchItems.slice();
+  if (typed.name) prefill.push(typed);
+  $("#eq-dialog").close();
+  openSheetDialog(prefill);
+});
 $("#sheet-add-row").addEventListener("click", () => { sheetRows.push(emptySheetRow()); renderSheet(); const l = $("#sheet-body").querySelector("tr:last-child input[data-k=name]"); if (l) l.focus(); });
+$("#sheet-dialog").addEventListener("close", closePortsPop);
 $("#sheet-cancel").addEventListener("click", () => $("#sheet-dialog").close());
 $("#sheet-close").addEventListener("click", () => $("#sheet-dialog").close());
 $("#sheet-ok").addEventListener("click", async () => {
@@ -2764,8 +2778,7 @@ $("#sheet-ok").addEventListener("click", async () => {
     if (sheetRowEmpty(r)) continue;
     const no = (i + 1) + "行目: ";
     if (!String(r.name).trim()) return msg(no + "製品名を入力してください");
-    const pt = parsePortsText(r.ports);
-    if (pt.error) return msg(no + pt.error);
+    const pt = { ports: (r.ports || []).map((p) => ({ io: p.io, kind: "", type: p.type, qty: Math.max(1, Math.min(64, parseInt(p.qty, 10) || 1)) })) };
     const num = (v, label) => { if (String(v).trim() === "") return null; const n = parseFloat(String(v).normalize("NFKC")); return isNaN(n) || n < 0 ? NaN : n; };
     const volt = num(r.volt), amp = num(r.amp);
     let power = num(r.power);
@@ -2785,3 +2798,44 @@ $("#sheet-ok").addEventListener("click", async () => {
   }
   await saveBatch(items, { msg, btn: $("#sheet-ok"), close: () => $("#sheet-dialog").close() });
 });
+
+// コネクターの要約(表のセルに出す短い文字)
+function portsSummary(ports) {
+  if (!ports || !ports.length) return "＋ コネクターを選ぶ";
+  return ports.map((p) => ioShort(p.io) + " " + p.type + (p.qty > 1 ? "×" + p.qty : "")).join(" / ");
+}
+// 表のコネクター欄を押すと出る、コネクターの選択パネル(入出力・種類・数を選ぶだけ)
+function openPortsPop(btn, row) {
+  closePortsPop();
+  const pop = h("div", { id: "ports-pop", class: "ports-pop" });
+  const redraw = () => {
+    pop.innerHTML = "";
+    pop.append(h("div", { class: "pp-title" }, "コネクター"));
+    (row.ports || []).forEach((p, i) => {
+      const io = h("select", {}, ...IO_OPTIONS.map((o) => h("option", { value: o }, o)));
+      io.value = p.io;
+      io.addEventListener("change", () => { p.io = io.value; sync(); });
+      const ty = h("select", {}, ...CONNECTOR_TYPES.map((o) => h("option", { value: o }, o)));
+      ty.value = p.type;
+      ty.addEventListener("change", () => { p.type = ty.value; sync(); });
+      const qty = h("input", { type: "number", min: "1", max: "64", value: String(p.qty || 1), title: "数" });
+      qty.addEventListener("input", () => { p.qty = Math.max(1, Math.min(64, parseInt(qty.value, 10) || 1)); sync(); });
+      pop.append(h("div", { class: "pp-row" }, io, ty, h("span", {}, "×"), qty, h("button", { type: "button", class: "mini", title: "削除", onClick: () => { row.ports.splice(i, 1); sync(); redraw(); } }, "✕")));
+    });
+    pop.append(h("div", { class: "pp-quick" },
+      h("button", { type: "button", class: "mini", onClick: () => { row.ports = row.ports || []; row.ports.push({ io: "INPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }); sync(); redraw(); } }, "＋ 入力"),
+      h("button", { type: "button", class: "mini", onClick: () => { row.ports = row.ports || []; row.ports.push({ io: "OUTPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }); sync(); redraw(); } }, "＋ 出力"),
+      h("button", { type: "button", class: "mini primary", onClick: closePortsPop }, "閉じる")));
+  };
+  const sync = () => { btn.textContent = portsSummary(row.ports); updateSheetCount(); };
+  if (!row.ports || !row.ports.length) { row.ports = [{ io: "INPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }]; sync(); }
+  redraw();
+  const dlg = $("#sheet-dialog");
+  dlg.append(pop);
+  const r = btn.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left - d.left, d.width - 340)) + "px";
+  pop.style.top = (r.bottom - d.top + 2) + "px";
+  setTimeout(() => document.addEventListener("mousedown", portsPopOutside), 0);
+}
+function portsPopOutside(e) { const pop = $("#ports-pop"); if (pop && !pop.contains(e.target) && !e.target.closest(".sheet-ports")) closePortsPop(); }
+function closePortsPop() { const pop = $("#ports-pop"); if (pop) pop.remove(); document.removeEventListener("mousedown", portsPopOutside); }

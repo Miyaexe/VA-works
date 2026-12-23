@@ -37,7 +37,6 @@
       <div class="panel-head">
         <h2>機材ライブラリ</h2>
         <button id="btn-new-equipment" type="button" class="primary">＋ 機材登録</button>
-        <button id="btn-sheet-eq" type="button" title="表計算のような一覧に、1行ずつ入力して一度に登録します">表で一括登録</button>
       </div>
       <div class="search-row">
         <input id="eq-search" type="search" placeholder="製品名・メーカーで検索">
@@ -118,6 +117,7 @@
       <p id="eq-msg" class="msg"></p>
       <div class="dialog-actions">
         <button type="button" id="eq-cancel">キャンセル</button>
+        <button type="button" id="btn-sheet-eq" title="表計算のような一覧に、1行ずつ入力して一度に登録します(いまの入力内容は表に引き継ぎます)">表で登録</button>
         <button type="button" id="btn-batch-add" title="この内容をリストに入れて、続けて次の機材を入力します">リストに追加して続ける</button>
         <button type="submit" id="eq-save" class="primary">保存</button>
       </div>
@@ -130,7 +130,7 @@
       <h2>機材を表で一括登録</h2>
       <button type="button" id="sheet-close" class="set-x" aria-label="閉じる">✕</button>
     </div>
-    <p class="muted">1行が1台の機材です。Excel からコピーして、セルに貼り付けることもできます(列の順番は同じ)。電圧と電流を入れると消費電力は自動で入ります。Dante が必要な機材は、「＋ 機材登録」から登録してください。</p>
+    <p class="muted">1行が1台の機材です。コネクター欄を押すと、入出力・種類・数を選べます。電圧と電流を入れると消費電力は自動で入ります。Excel からコピーして、セルに貼り付けることもできます。Dante が必要な機材は、「＋ 機材登録」の画面から登録してください。</p>
     <div class="sheet-wrap">
       <table class="sheet"><thead id="sheet-head"></thead><tbody id="sheet-body"></tbody></table>
     </div>

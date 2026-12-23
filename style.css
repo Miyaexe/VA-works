@@ -366,3 +366,13 @@ html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 .sheet .sheet-act { white-space: nowrap; padding: 0 4px; }
 #sheet-dialog { width: min(1100px, 96vw); max-width: 96vw; }
 .sheet th { white-space: normal; }
+.sheet .sheet-ports { width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 5px 6px; font-size: 13px; cursor: pointer; color: #1971c2; }
+.sheet .sheet-ports:hover { background: #e7f5ff; }
+.sheet-dialog { position: relative; }
+.ports-pop { position: absolute; z-index: 20; width: 330px; padding: 8px 10px; background: #fff; border: 1px solid #adb5bd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.ports-pop .pp-title { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.ports-pop .pp-row { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+.ports-pop select { width: auto; }
+.ports-pop input[type=number] { width: 56px; }
+.ports-pop .pp-quick { display: flex; gap: 6px; margin-top: 6px; }
+.ports-pop .pp-quick .primary { margin-left: auto; }
