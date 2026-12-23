@@ -20,7 +20,7 @@ let dirty = false;
 let saving = false;
 
 function newProject() {
-  return { id: null, source: null, fileHandle: null, fileName: "", eventName: "", venue: "", author: "", version: 0, cards: [], connections: [] };
+  return { source: null, fileHandle: null, fileName: "", eventName: "", venue: "", author: "", version: 0, cards: [], connections: [] };
 }
 
 // ---------- 小さな道具 ----------
@@ -1272,19 +1272,32 @@ function findDuplicateEquipment(name, exceptId) {
   const k = normName(name);
   return (equipmentList || []).filter((e) => e.id !== exceptId && normName(e.name) === k);
 }
+// 機材の登録情報(カテゴリー・メーカー・定格・コネクター)を、開閉できる表で見せる
+function equipmentDetails(e, label) {
+  const val = (v, u) => (v == null || v === "" ? "—" : v + (u || ""));
+  const ports = (e.ports || []).map((p) => (p.io || "") + " " + (p.kind ? p.kind + " " : "") + (p.type || "") + " × " + (p.qty || 1));
+  const row = (k, v) => h("tr", {}, h("th", {}, k), h("td", {}, v));
+  return h("details", { class: "dup-detail" }, h("summary", {}, label),
+    h("table", {}, row("製品名", e.name || "—"), row("メーカー", e.maker || "—"), row("カテゴリー", e.category || "—"),
+      row("定格電圧", val(e.rated_voltage, " V")), row("定格電流", val(e.rated_current, " A")), row("消費電力", val(e.power_w, " W")),
+      row("コネクター", ports.length ? h("div", {}, ports.map((t) => h("div", {}, t))) : "—")));
+}
 // 選択肢: 既存の機材のid(それを上書き) / "new"(別の機材として登録) / "keep"(編集中の機材をそのまま保存) / null(キャンセル)
 function askDuplicate(payload, dups, editing) {
   return new Promise((resolve) => {
     const dlg = $("#dup-dialog");
     const list = $("#dup-options");
     list.innerHTML = "";
-    const opt = (value, title, sub, checked) => h("label", { class: "dup-opt" },
-      h("input", { type: "radio", name: "dup-choice", value, checked }),
-      h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null));
+    const opt = (value, title, sub, checked, detail) => h("div", { class: "dup-item" },
+      h("label", { class: "dup-opt" },
+        h("input", { type: "radio", name: "dup-choice", value, checked }),
+        h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null)),
+      detail ? equipmentDetails(detail, "登録されている内容を見る") : null);
     const desc = (e) => [e.maker, e.category, e.power_w != null ? e.power_w + " W" : ""].filter(Boolean).join(" / ");
-    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0)));
-    list.append(opt("new", editing ? "別の機材として新しく登録する" : "別の機材として新しく登録する", "同じ名前の機材が複数になります", false));
-    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true));
+    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0, e)));
+    list.append(opt("new", "別の機材として新しく登録する", "同じ名前の機材が複数になります", false, null));
+    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true, null));
+    list.append(h("div", { class: "dup-item dup-new" }, equipmentDetails(payload, "いま入力した内容を見る")));
     $("#dup-message").textContent = tr("同じ名前の機材がすでに登録されています。どうしますか?");
     const ok = $("#dup-ok"), cancel = $("#dup-cancel");
     const done = (v) => { ok.onclick = null; cancel.onclick = null; dlg.oncancel = null; if (dlg.open) dlg.close(); resolve(v); };
@@ -1379,23 +1392,15 @@ function updateUserUI() {
 
 async function signOut() {
   await sb.auth.signOut();
-  project.id = null;
-  if (project.source === "cloud") project.source = null;
-  project.version = 0;
   draw();
   toast("ログアウトしました");
 }
 
-// ---------- プロジェクトの保存・読み込み ----------
-// opts.auto === true のときは自動保存(ログイン中・未保存の変更があるときだけ、黙って保存する)
+// ---------- プロジェクトの保存・読み込み(.vawk ファイルだけ) ----------
+// 保存ボタン: .vawk ファイルに保存する。開いたファイル・いちど保存したファイルは、同じファイルに上書き
 // Ver.1(最初の保存)は、イベント名が必須
 function needsEventName() {
-  return !project.id && project.source !== "file" && !String(project.eventName || "").trim();
-}
-
-// このプロジェクトの保存先: 新規のときは「保存」設定、開いたプロジェクトはその元(クラウド→クラウド、.vawk→.vawk)
-function currentSaveTarget() {
-  return project.source || settings.saveTarget;
+  return project.source !== "file" && !String(project.eventName || "").trim();
 }
 function askEventName() {
   toast("Ver.1 を保存するには、イベント名を入力してください");
@@ -1404,184 +1409,15 @@ function askEventName() {
   el.focus();
 }
 
-async function saveProject(opts) {
-  const auto = !!(opts && opts.auto === true);
-  if (needsEventName()) { if (!auto) askEventName(); return; }
-  if (currentSaveTarget() !== "cloud") return; // 自動保存はクラウドのプロジェクトだけ
-  if (auto) {
-    if (!sb || !user || saving || !dirty) return;
-  } else if (!requireLogin() || saving) {
-    return;
-  }
-  const failed = (m) => toast((auto ? "自動保存に失敗しました: " : "保存に失敗しました: ") + m);
-  saving = true;
-  $("#btn-save").disabled = true;
-  try {
-    const payload = { cards: project.cards, connections: project.connections, venue: project.venue || "" };
-    const base = { event_name: project.eventName || "", author: project.author || "" };
-    let nextVersion;
-
-    if (!project.id) {
-      const { data, error } = await sb.from("projects").insert({ ...base, version: 1, data: payload }).select("id").single();
-      if (error) return failed(error.message);
-      project.id = data.id;
-      nextVersion = 1;
-    } else {
-      nextVersion = project.version + 1;
-      const { data, error } = await sb
-        .from("projects")
-        .update({ ...base, version: nextVersion, data: payload, updated_at: new Date().toISOString() })
-        .eq("id", project.id)
-        .select("id");
-      if (error) return failed(error.message);
-      if (!data || !data.length) return toast("このプロジェクトを更新できません。「新規」から作り直してください");
-    }
-
-    const note = String((opts && opts.note) || "").trim().slice(0, 30);
-    const { error: e2 } = await sb.from("project_versions").insert({ project_id: project.id, version: nextVersion, ...base, note, data: payload });
-    if (e2) toast("履歴の保存に失敗しました: " + e2.message);
-    else toast(auto ? "自動保存しました(Ver." + nextVersion + ")" : "Ver." + nextVersion + " を保存しました");
-    project.version = nextVersion;
-    project.source = "cloud";
-    dirty = false;
-    draw();
-  } finally {
-    saving = false;
-    $("#btn-save").disabled = false;
-  }
+// 自動保存: いちどファイルに保存したあと(保存先が決まっているとき)だけ、同じファイルに黙って上書きする
+async function autoSaveFile() {
+  if (!dirty || saving || !project.fileHandle) return;
+  await saveProjectFile({ auto: true });
 }
 
 function canonCard(c) {
   if (c && c.equipment && c.equipment.category) c.equipment.category = canonCategory(c.equipment.category);
   return c;
-}
-
-function applyProjectData(row, version) {
-  const d = row.data || {};
-  project = {
-    id: row.project_id || row.id,
-    source: "cloud",
-    fileHandle: null,
-    fileName: "",
-    eventName: row.event_name || "",
-    venue: String(d.venue || ""),
-    author: row.author || "",
-    version: version,
-    cards: (d.cards || []).map(canonCard),
-    connections: d.connections || [],
-  };
-  selectedCardId = null;
-  dirty = false;
-  $("#event-name").value = project.eventName;
-  $("#venue").value = project.venue || "";
-  $("#author").value = project.author;
-  render();
-}
-
-async function openProjects() {
-  const dlg = $("#projects-dialog");
-  dlg.showModal();
-  const box = $("#projects-list");
-  if (!sb || !user) {
-    box.textContent = "";
-    box.append(
-      h("p", { class: "muted" }, "ログインすると、クラウドに保存したプロジェクトも開けます。"),
-      h("button", { type: "button", onClick: () => { dlg.close(); openAuth(); } }, "ログイン")
-    );
-    return;
-  }
-  box.textContent = "読み込み中...";
-  const { data, error } = await sb.from("projects").select("id,event_name,author,version,updated_at").order("updated_at", { ascending: false });
-  if (error) {
-    box.textContent = "読み込みに失敗しました: " + error.message;
-    return;
-  }
-  box.innerHTML = "";
-  if (!data.length) {
-    box.append(h("p", { class: "muted" }, "保存されたプロジェクトはありません"));
-    return;
-  }
-  data.forEach((p) => {
-    const hist = h("div", { class: "hist", hidden: true });
-    box.append(
-      h(
-        "div",
-        { class: "proj" },
-        h(
-          "div",
-          { class: "proj-row" },
-          h("div", { class: "proj-info" }, h("strong", {}, p.event_name || "(無題)"), h("span", {}, "  Ver." + p.version + " ・ " + fmtDate(p.updated_at))),
-          h(
-            "div",
-            { class: "proj-actions" },
-            h("button", { class: "mini primary", onClick: () => openProject(p.id) }, "開く"),
-            h("button", { class: "mini", onClick: () => toggleHistory(p, hist) }, "履歴"),
-            h("button", { class: "mini danger", onClick: () => deleteProject(p) }, "削除")
-          )
-        ),
-        hist
-      )
-    );
-  });
-}
-
-async function openProject(id) {
-  if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
-  const { data, error } = await sb.from("projects").select("*").eq("id", id).single();
-  if (error) return toast("読み込みに失敗しました: " + error.message);
-  applyProjectData(data, data.version);
-  $("#projects-dialog").close();
-  toast("「" + (data.event_name || "無題") + "」を開きました");
-}
-
-async function toggleHistory(p, hist) {
-  if (!hist.hidden) {
-    hist.hidden = true;
-    return;
-  }
-  hist.hidden = false;
-  hist.textContent = "読み込み中...";
-  const { data, error } = await sb.from("project_versions").select("id,version,created_at,note").eq("project_id", p.id).order("version", { ascending: false });
-  if (error) {
-    hist.textContent = error.message;
-    return;
-  }
-  hist.innerHTML = "";
-  data.forEach((v) =>
-    hist.append(
-      h(
-        "div",
-        { class: "hist-row" },
-        h("span", {}, "Ver." + v.version + " ・ " + fmtDate(v.created_at), v.note ? h("span", { class: "hist-note" }, " 📝 " + v.note) : ""),
-        h("button", { class: "mini", onClick: () => loadVersion(p, v) }, "この版を読み込む")
-      )
-    )
-  );
-}
-
-async function loadVersion(p, v) {
-  if (dirty && !(await askConfirm("未保存の変更があります。破棄して読み込みますか?", "破棄して続ける"))) return;
-  const { data, error } = await sb.from("project_versions").select("*").eq("id", v.id).single();
-  if (error) return toast("読み込みに失敗しました: " + error.message);
-  applyProjectData(data, p.version);
-  dirty = true;
-  draw();
-  $("#projects-dialog").close();
-  toast("Ver." + v.version + " を読み込みました。保存すると Ver." + (p.version + 1) + " になります");
-}
-
-async function deleteProject(p) {
-  if (!(await askConfirm("「" + (p.event_name || "無題") + "」を履歴ごと削除しますか?(元に戻せません)", "削除"))) return;
-  const { error } = await sb.from("projects").delete().eq("id", p.id);
-  if (error) return toast("削除に失敗しました: " + error.message);
-  if (project.id === p.id) {
-    project.id = null;
-    project.source = null;
-    project.version = 0;
-    dirty = true;
-    draw();
-  }
-  openProjects();
 }
 
 // ---------- 出力 ----------
@@ -1864,8 +1700,8 @@ async function saveBlobToDrive(blob, name) {
 }
 
 // ---------- 出力(出力ボタン → 出力ダイアログ) ----------
-// 出力できるもの: プロジェクトファイル(.vawk)・配線図(PNG/PDF)・機材リスト(Excel)。2つ以上選ぶと ZIP にまとめる
-const EXPORT_ITEMS = ["vawk", "diagram", "equipment"];
+// 出力できるもの: 配線図(PNG/PDF)・機材リスト(Excel)。2つ以上選ぶと ZIP にまとめる
+const EXPORT_ITEMS = ["diagram", "equipment"];
 
 function openExportDialog() {
   document.querySelectorAll('input[name="export-item"]').forEach((c) => { c.checked = settings.exportItems.includes(c.value); });
@@ -1887,7 +1723,6 @@ function exportBaseName() {
 }
 
 async function buildExportFile(item) {
-  if (item === "vawk") return { name: vawkFileName(), blob: new Blob([projectToVawk()], { type: "application/octet-stream" }) };
   if (item === "equipment") return { name: exportBaseName().replace(/_Ver\d+$/, "") + "_機材リスト.xlsx", blob: buildEquipmentXlsx() };
   const format = settings.exportFormat;
   return { name: outputFileName(format), blob: await makeOutputBlob(format) };
@@ -1919,17 +1754,16 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["exportItems", "saveTarget", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveTarget: "cloud", saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", favorites: [] };
+const ACCOUNT_KEYS = ["exportItems", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
   if (o.saveMode in SAVE_MODES) settings.saveMode = o.saveMode;
-  if (o.saveTarget === "cloud" || o.saveTarget === "file") settings.saveTarget = o.saveTarget;
-  if (Array.isArray(o.exportItems)) settings.exportItems = EXPORT_ITEMS.filter((k) => o.exportItems.includes(k));
+  if (Array.isArray(o.exportItems)) { settings.exportItems = EXPORT_ITEMS.filter((k) => o.exportItems.includes(k)); if (!settings.exportItems.length) settings.exportItems = ["diagram"]; }
   if (o.exportFormat === "png" || o.exportFormat === "pdf") settings.exportFormat = o.exportFormat;
   if (o.exportDest === "folder" || o.exportDest === "drive") settings.exportDest = o.exportDest;
   else if (o.exportDest === "download") settings.exportDest = "folder"; // 「ダウンロード」の選択肢はなくなった
@@ -2020,7 +1854,7 @@ function applyAutoSave() {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   const min = SAVE_MODES[settings.saveMode];
-  if (min) autoTimer = setInterval(() => saveProject({ auto: true }), min * 60 * 1000);
+  if (min) autoTimer = setInterval(autoSaveFile, min * 60 * 1000);
   const badge = $("#autosave-badge");
   badge.hidden = !min;
   badge.textContent = min ? "自動保存: " + min + "分ごと" : "";
@@ -2141,19 +1975,10 @@ function openSettingsFields() {
   updateAccountUI();
   updateDestUI();
   document.querySelectorAll('input[name="save-mode"]').forEach((r) => { r.checked = r.value === settings.saveMode; });
-  document.querySelectorAll('input[name="save-target"]').forEach((r) => { r.checked = r.value === settings.saveTarget; });
   document.querySelectorAll('input[name="export-format"]').forEach((r) => { r.checked = r.value === settings.exportFormat; });
   document.querySelectorAll('input[name="export-size"]').forEach((r) => { r.checked = r.value === settings.exportSize; });
 }
 
-document.querySelectorAll('input[name="save-target"]').forEach((r) =>
-  r.addEventListener("change", () => {
-    if (!r.checked) return;
-    settings.saveTarget = r.value;
-    storeSettings();
-    applyAutoSave();
-  })
-);
 document.querySelectorAll('input[name="save-mode"]').forEach((r) =>
   r.addEventListener("change", () => {
     if (!r.checked) return;
@@ -2202,24 +2027,13 @@ $("#eq-fav-only").addEventListener("click", (e) => {
   renderLibrary();
 });
 $("#btn-new-equipment").addEventListener("click", () => openEquipmentDialog(null));
-// 保存ボタン: メモ入力欄(30字まで)を出してから保存する
+// 保存ボタン: .vawk ファイルに保存(開いたファイルは上書き)
 $("#btn-save").addEventListener("click", () => {
   if (needsEventName()) return askEventName();
-  if (currentSaveTarget() === "file") return saveProjectFile();
-  if (!requireLogin()) return;
-  $("#save-note").value = "";
-  $("#save-dialog").showModal();
-  $("#save-note").focus();
+  saveProjectFile();
 });
-$("#save-cancel").addEventListener("click", () => $("#save-dialog").close());
-$("#save-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const note = $("#save-note").value;
-  $("#save-dialog").close();
-  saveProject({ note });
-});
-$("#btn-projects").addEventListener("click", openProjects);
-$("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
+// 開くボタン: .vawk ファイルを選んで開く
+$("#btn-projects").addEventListener("click", openVawkPicker);
 $("#btn-export").addEventListener("click", openExportDialog);
 $("#export-close").addEventListener("click", () => $("#export-dialog").close());
 $("#export-cancel").addEventListener("click", () => $("#export-dialog").close());
@@ -2397,7 +2211,8 @@ function projectToVawk() {
 }
 
 // .vawk ファイルに保存する。開いた .vawk は同じファイルに上書き、新規は保存先を選ぶ(選べないブラウザではダウンロード)
-async function saveProjectFile() {
+async function saveProjectFile(opts) {
+  const auto = !!(opts && opts.auto);
   if (saving) return;
   saving = true;
   $("#btn-save").disabled = true;
@@ -2425,7 +2240,7 @@ async function saveProjectFile() {
       } catch (e) {
         project.version = prevVersion;
         project.fileHandle = null; // 書き込めないとき(権限なし・ファイルが消えた等)は、次は保存先を選び直す
-        return toast("ファイルに保存できませんでした: " + (e && e.message ? e.message : e));
+        return toast((auto ? "自動保存に失敗しました: " : "ファイルに保存できませんでした: ") + (e && e.message ? e.message : e));
       }
     } else {
       project.fileName = project.fileName || vawkFileName();
@@ -2434,7 +2249,8 @@ async function saveProjectFile() {
     project.source = "file";
     dirty = false;
     draw();
-    toast(fh ? "「" + project.fileName + "」に" + (overwritten ? "上書き保存しました" : "保存しました") + "(Ver." + project.version + ")" : "「" + project.fileName + "」をダウンロードしました(Ver." + project.version + ")");
+    if (auto) toast("自動保存しました(Ver." + project.version + ")");
+    else toast(fh ? "「" + project.fileName + "」に" + (overwritten ? "上書き保存しました" : "保存しました") + "(Ver." + project.version + ")" : "「" + project.fileName + "」をダウンロードしました(Ver." + project.version + ")");
   } finally {
     saving = false;
     $("#btn-save").disabled = false;
@@ -2497,7 +2313,6 @@ async function openVawkFile(file, handle) {
   if (!clean) return toast("ファイルを読み込めませんでした(配線図のデータが壊れています)");
   if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
   project = {
-    id: null,
     source: "file", // 開いたあとの「保存」は、このファイルへの上書き
     fileHandle: handle || null,
     fileName: file.name,
@@ -2513,14 +2328,12 @@ async function openVawkFile(file, handle) {
   $("#venue").value = project.venue || "";
   $("#author").value = project.author;
   dirty = false;
-  const dlg = $("#projects-dialog");
-  if (dlg.open) dlg.close();
   render();
   fitZoom();
   toast("「" + file.name + "」を開きました");
 }
 
-$("#btn-open-file").addEventListener("click", async () => {
+async function openVawkPicker() {
   if (typeof window.showOpenFilePicker === "function") {
     try {
       const [fh] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "VA-works ファイル", accept: { "application/octet-stream": [".vawk"] } }] });
@@ -2532,7 +2345,7 @@ $("#btn-open-file").addEventListener("click", async () => {
   }
   $("#vawk-input").value = "";
   $("#vawk-input").click();
-});
+}
 $("#vawk-input").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) openVawkFile(f); });
 
 // ---------- 機材リスト(Excel) ----------
