@@ -94,7 +94,7 @@
       <h2 id="eq-dialog-title">機材を登録</h2>
       <div class="grid2">
         <label>カテゴリ <select id="f-category"></select></label>
-        <label>製品名 <input id="f-name" type="text" required></label>
+        <label>製品名 <input id="f-name" type="text"></label>
         <label>メーカー <input id="f-maker" type="text"></label>
         <span></span>
         <label>定格電圧 (V) <input id="f-voltage" type="number" step="any" min="0"></label>
@@ -110,10 +110,15 @@
       </div>
       <div id="f-ports"></div>
       <button type="button" id="btn-add-port">＋ コネクターを追加</button>
+      <div id="batch-box" class="batch-box" hidden>
+        <h3>まとめて登録するリスト(<span id="batch-count">0</span>件)</h3>
+        <div id="batch-list"></div>
+      </div>
       <p id="eq-msg" class="msg"></p>
       <div class="dialog-actions">
         <button type="button" id="eq-cancel">キャンセル</button>
-        <button type="submit" class="primary">保存</button>
+        <button type="button" id="btn-batch-add" title="この内容をリストに入れて、続けて次の機材を入力します">リストに追加して続ける</button>
+        <button type="submit" id="eq-save" class="primary">保存</button>
       </div>
     </form>
   </dialog>

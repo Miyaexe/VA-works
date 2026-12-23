@@ -1164,6 +1164,9 @@ function openEquipmentDialog(eq) {
   updateDanteBar();
   $("#eq-msg").textContent = "";
   renderPortRows();
+  batchItems = [];
+  $("#btn-batch-add").hidden = !!eq; // まとめて登録は、新しい機材の登録のときだけ
+  renderBatch();
   $("#eq-dialog").showModal();
 }
 
@@ -1223,9 +1226,9 @@ $("#btn-dante").addEventListener("click", () => {
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
 
-$("#eq-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const payload = {
+// フォームの内容から登録するデータを作る
+function readEqForm() {
+  return {
     category: $("#f-category").value,
     name: $("#f-name").value.trim(),
     maker: $("#f-maker").value.trim(),
@@ -1242,10 +1245,46 @@ $("#eq-form").addEventListener("submit", async (e) => {
       // Dante は登録欄には出さず、保存時に Primary / Secondary をカード用のポートとして付ける(Audio のときだけ)
       .concat(danteOn && groupOf($("#f-category").value) === "Audio" ? DANTE_KINDS.map((k) => ({ io: "IN/OUT", kind: k, type: "LAN", qty: 1 })) : []),
   };
-  if (!payload.name) {
+}
+
+// ---------- まとめて登録(リストに貯めて、一度に登録) ----------
+let batchItems = [];
+function renderBatch() {
+  const box = $("#batch-box"), list = $("#batch-list");
+  box.hidden = !batchItems.length;
+  list.innerHTML = "";
+  batchItems.forEach((it, i) => list.append(h("div", { class: "batch-row" },
+    h("span", { class: "batch-name" }, it.name), h("small", {}, [it.maker, it.category].filter(Boolean).join(" / ")),
+    h("button", { type: "button", class: "mini", title: "リストから外す", onClick: () => { batchItems.splice(i, 1); renderBatch(); } }, "✕"))));
+  $("#batch-count").textContent = batchItems.length;
+  const typed = $("#f-name").value.trim() ? 1 : 0;
+  const n = batchItems.length + typed;
+  $("#eq-save").textContent = editingEq ? "保存" : n >= 2 ? n + "件をまとめて登録" : "保存";
+}
+$("#f-name").addEventListener("input", renderBatch);
+$("#btn-batch-add").addEventListener("click", () => {
+  const p = readEqForm();
+  if (!p.name) { $("#eq-msg").textContent = "製品名を入力してください"; $("#f-name").focus(); return; }
+  const k = normName(p.name);
+  if (batchItems.some((x) => normName(x.name) === k)) { $("#eq-msg").textContent = "「" + p.name + "」はすでにリストに入っています"; return; }
+  $("#eq-msg").textContent = "";
+  batchItems.push(p);
+  $("#f-name").value = ""; // 製品名だけ空にして、ほかの入力(メーカー・定格・コネクター)は残す。似た機材をすぐ続けて入力できる
+  renderBatch();
+  $("#f-name").focus();
+});
+
+$("#eq-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = readEqForm();
+  const items = batchItems.slice();
+  if (payload.name) items.push(payload);
+  if (!items.length) {
     $("#eq-msg").textContent = "製品名を入力してください";
     return;
   }
+  if (!editingEq && items.length >= 2) return saveBatch(items);
+  if (!payload.name) { $("#eq-msg").textContent = "製品名を入力してください"; return; }
   // 同じ名前の機材がすでにあるときは、どう登録するか選んでもらう
   let targetId = editingEq ? editingEq.id : null;
   const dups = findDuplicateEquipment(payload.name, editingEq && editingEq.id);
@@ -1265,6 +1304,40 @@ $("#eq-form").addEventListener("submit", async (e) => {
   toast(targetId ? "機材を更新しました" : "機材を登録しました");
   await loadEquipment();
 });
+
+// 複数を一度に登録する。同じ名前の機材がある分は、先に1件ずつ選んでもらい、そのあとでまとめて書き込む
+async function saveBatch(items) {
+  const names = new Map();
+  for (const it of items) {
+    const k = normName(it.name);
+    if (names.has(k)) { $("#eq-msg").textContent = "「" + it.name + "」が2回入っています。1つにしてください"; return; }
+    names.set(k, 1);
+  }
+  const inserts = [], updates = [];
+  for (const it of items) {
+    const dups = findDuplicateEquipment(it.name, null);
+    if (!dups.length) { inserts.push(it); continue; }
+    const choice = await askDuplicate(it, dups, false);
+    if (!choice) return; // 1つでもキャンセルしたら、何も登録せず入力画面に戻る
+    if (choice === "new") inserts.push(it); else updates.push({ id: choice, data: it });
+  }
+  $("#eq-save").disabled = true;
+  try {
+    if (inserts.length) {
+      const { error } = await sb.from("equipment").insert(inserts);
+      if (error) { $("#eq-msg").textContent = "保存に失敗しました: " + error.message; return; }
+    }
+    for (const u of updates) {
+      const { error } = await sb.from("equipment").update(u.data).eq("id", u.id);
+      if (error) { $("#eq-msg").textContent = "保存に失敗しました: " + error.message; return; }
+    }
+  } finally {
+    $("#eq-save").disabled = false;
+  }
+  $("#eq-dialog").close();
+  toast(items.length + "件の機材を登録しました" + (updates.length ? "(うち" + updates.length + "件は上書き)" : ""));
+  await loadEquipment();
+}
 
 // ---------- 同じ名前の機材(重複)の確認 ----------
 const normName = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
