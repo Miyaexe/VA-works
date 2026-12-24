@@ -1164,6 +1164,7 @@ function openEquipmentDialog(eq) {
   updateDanteBar();
   $("#eq-msg").textContent = "";
   renderPortRows();
+  $("#btn-sheet-eq").hidden = !!eq; // 表で登録は、新しい機材の登録のときだけ
   $("#eq-dialog").showModal();
 }
 
@@ -1223,9 +1224,9 @@ $("#btn-dante").addEventListener("click", () => {
 });
 $("#eq-cancel").addEventListener("click", () => $("#eq-dialog").close());
 
-$("#eq-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const payload = {
+// フォームの内容から登録するデータを作る
+function readEqForm() {
+  return {
     category: $("#f-category").value,
     name: $("#f-name").value.trim(),
     maker: $("#f-maker").value.trim(),
@@ -1242,6 +1243,11 @@ $("#eq-form").addEventListener("submit", async (e) => {
       // Dante は登録欄には出さず、保存時に Primary / Secondary をカード用のポートとして付ける(Audio のときだけ)
       .concat(danteOn && groupOf($("#f-category").value) === "Audio" ? DANTE_KINDS.map((k) => ({ io: "IN/OUT", kind: k, type: "LAN", qty: 1 })) : []),
   };
+}
+
+$("#eq-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = readEqForm();
   if (!payload.name) {
     $("#eq-msg").textContent = "製品名を入力してください";
     return;
@@ -1265,6 +1271,41 @@ $("#eq-form").addEventListener("submit", async (e) => {
   toast(targetId ? "機材を更新しました" : "機材を登録しました");
   await loadEquipment();
 });
+
+// 複数を一度に登録する。同じ名前の機材がある分は、先に1件ずつ選んでもらい、そのあとでまとめて書き込む
+async function saveBatch(items, ui) {
+  ui = ui || { msg: (t) => { $("#eq-msg").textContent = t; }, btn: $("#eq-save"), close: () => $("#eq-dialog").close() };
+  const names = new Map();
+  for (const it of items) {
+    const k = normName(it.name);
+    if (names.has(k)) { ui.msg("「" + it.name + "」が2回入っています。1つにしてください"); return; }
+    names.set(k, 1);
+  }
+  const inserts = [], updates = [];
+  for (const it of items) {
+    const dups = findDuplicateEquipment(it.name, null);
+    if (!dups.length) { inserts.push(it); continue; }
+    const choice = await askDuplicate(it, dups, false);
+    if (!choice) return; // 1つでもキャンセルしたら、何も登録せず入力画面に戻る
+    if (choice === "new") inserts.push(it); else updates.push({ id: choice, data: it });
+  }
+  ui.btn.disabled = true;
+  try {
+    if (inserts.length) {
+      const { error } = await sb.from("equipment").insert(inserts);
+      if (error) { ui.msg("保存に失敗しました: " + error.message); return; }
+    }
+    for (const u of updates) {
+      const { error } = await sb.from("equipment").update(u.data).eq("id", u.id);
+      if (error) { ui.msg("保存に失敗しました: " + error.message); return; }
+    }
+  } finally {
+    ui.btn.disabled = false;
+  }
+  ui.close();
+  toast(items.length + "件の機材を登録しました" + (updates.length ? "(うち" + updates.length + "件は上書き)" : ""));
+  await loadEquipment();
+}
 
 // ---------- 同じ名前の機材(重複)の確認 ----------
 const normName = (n) => String(n || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
@@ -2588,3 +2629,179 @@ $("#cat-add").addEventListener("click", async () => {
   await reloadCategories();
 });
 document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "categories") renderCategoryAdmin(); }));
+
+
+// ---------- 表で一括登録(表計算のような一覧に1行ずつ入力) ----------
+const SHEET_COLS = [
+  { key: "category", label: "カテゴリー", w: 130 }, { key: "name", label: "製品名 *", w: 170 }, { key: "maker", label: "メーカー", w: 120 },
+  { key: "volt", label: "電圧(V)", w: 70 }, { key: "amp", label: "電流(A)", w: 70 }, { key: "power", label: "消費電力(W)", w: 90 },
+  { key: "ports", label: "コネクター(押して選ぶ)", w: 260 },
+];
+let sheetRows = [];
+const emptySheetRow = () => ({ category: CATEGORIES[0] || "", name: "", maker: "", volt: "", amp: "", power: "", ports: [] });
+const sheetRowEmpty = (r) => !(r.name || r.maker || r.volt || r.amp || r.power || (r.ports && r.ports.length));
+
+// コネクターの文字("INPUT HDMI×2, OUTPUT BNC×1")を読み取る。読み取れないときは error を返す
+function parsePortsText(text) {
+  const out = [];
+  const parts = String(text || "").split(/[,、\n;]+/).map((x) => x.trim()).filter(Boolean);
+  const IO = { INPUT: "INPUT", IN: "INPUT", 入力: "INPUT", OUTPUT: "OUTPUT", OUT: "OUTPUT", 出力: "OUTPUT", "IN/OUT": "IN/OUT", IO: "IN/OUT", 入出力: "IN/OUT" };
+  for (const part of parts) {
+    const m = part.normalize("NFKC").match(/^(\S+)\s+(.+?)\s*(?:[×xX*]\s*(\d+))?$/);
+    if (!m) return { error: "「" + part + "」を読み取れません(例: INPUT HDMI×2)" };
+    const io = IO[m[1].toUpperCase()] || IO[m[1]];
+    if (!io) return { error: "「" + m[1] + "」は INPUT / OUTPUT / IN/OUT のどれかにしてください" };
+    const type = CONNECTOR_TYPES.find((t) => t.toLowerCase() === m[2].trim().toLowerCase());
+    if (!type) return { error: "コネクター「" + m[2] + "」は未登録です(" + CONNECTOR_TYPES.join(" / ") + ")" };
+    out.push({ io, kind: "", type, qty: Math.max(1, Math.min(64, parseInt(m[3], 10) || 1)) });
+  }
+  return { ports: out };
+}
+
+function renderSheet() {
+  const body = $("#sheet-body");
+  body.innerHTML = "";
+  sheetRows.forEach((r, i) => {
+    const tr = h("tr", { "data-i": i }, h("td", { class: "sheet-no" }, String(i + 1)));
+    SHEET_COLS.forEach((c, ci) => {
+      let el;
+      if (c.key === "category") {
+        el = h("select", { "data-k": c.key, "data-i": i });
+        CATEGORIES.forEach((x) => el.append(h("option", { value: x }, x)));
+        if (r.category && !CATEGORIES.includes(r.category)) el.append(h("option", { value: r.category }, r.category));
+        el.value = r.category;
+      } else if (c.key === "ports") {
+        el = h("button", { type: "button", class: "sheet-ports", "data-k": "ports", "data-i": i, title: "押してコネクターを選ぶ", onClick: (e) => openPortsPop(e.currentTarget, r) }, portsSummary(r.ports));
+        el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
+      } else {
+        el = h("input", { type: "text", "data-k": c.key, "data-i": i, value: r[c.key] || "", inputmode: ["volt", "amp", "power"].includes(c.key) ? "decimal" : "text" });
+      }
+      if (c.key !== "ports") el.addEventListener("input", () => { r[c.key] = el.value; if (c.key === "volt" || c.key === "amp") { if (!r.powerManual) { const p = calcPower(r.volt, r.amp); r.power = p == null ? r.power : String(p); const pe = body.querySelector('input[data-k="power"][data-i="' + i + '"]'); if (pe) pe.value = r.power; } } if (c.key === "power") r.powerManual = true; updateSheetCount(); });
+      if (c.key !== "ports") el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
+      tr.append(h("td", { style: "min-width:" + c.w + "px" }, el));
+    });
+    tr.append(h("td", { class: "sheet-act" },
+      h("button", { type: "button", class: "mini", title: "この行を複製", onClick: () => { sheetRows.splice(i + 1, 0, Object.assign({}, r, { name: "", ports: (r.ports || []).map((p) => Object.assign({}, p)) })); renderSheet(); } }, "複製"),
+      h("button", { type: "button", class: "mini", title: "この行を削除", onClick: () => { sheetRows.splice(i, 1); if (!sheetRows.length) sheetRows.push(emptySheetRow()); renderSheet(); } }, "✕")));
+    body.append(tr);
+  });
+  $("#sheet-head").innerHTML = "";
+  $("#sheet-head").append(h("tr", {}, h("th", {}, "#"), ...SHEET_COLS.map((c) => h("th", {}, c.label)), h("th", {}, "")));
+  updateSheetCount();
+}
+function updateSheetCount() {
+  const n = sheetRows.filter((r) => !sheetRowEmpty(r)).length;
+  $("#sheet-ok").textContent = n ? n + "件を登録" : "登録";
+}
+// Excel などからコピーした表(タブ区切り)を、選んだセルから貼り付ける
+function sheetPaste(e, row, col) {
+  const t = (e.clipboardData || window.clipboardData).getData("text");
+  if (!/[\t\n]/.test(t)) return; // 1つの値は、ふつうの貼り付け
+  e.preventDefault();
+  const lines = t.replace(/\r/g, "").replace(/\n+$/, "").split("\n").slice(0, 200);
+  lines.forEach((line, li) => {
+    const ri = row + li;
+    while (sheetRows.length <= ri) sheetRows.push(emptySheetRow());
+    line.split("\t").forEach((v, ci) => {
+      const c = SHEET_COLS[col + ci];
+      if (!c) return;
+      v = v.trim();
+      if (c.key === "category") { const f = CATEGORIES.find((x) => x.toLowerCase() === v.toLowerCase()); if (f) sheetRows[ri].category = f; }
+      else if (c.key === "ports") { const pt = parsePortsText(v); if (pt.ports) sheetRows[ri].ports = pt.ports; }
+      else sheetRows[ri][c.key] = v;
+      if (c.key === "power") sheetRows[ri].powerManual = true;
+    });
+  });
+  renderSheet();
+}
+
+function openSheetDialog(prefill) {
+  if (!requireLogin()) return;
+  sheetRows = (prefill || []).map((p) => ({ category: p.category, name: p.name, maker: p.maker || "", volt: p.rated_voltage == null ? "" : String(p.rated_voltage), amp: p.rated_current == null ? "" : String(p.rated_current), power: p.power_w == null ? "" : String(p.power_w), powerManual: p.power_w != null, ports: (p.ports || []).filter((x) => !isDantePort(x)).map((x) => ({ io: x.io, type: x.type, qty: x.qty || 1 })) }));
+  while (sheetRows.length < 5) sheetRows.push(emptySheetRow());
+  closePortsPop();
+  $("#sheet-msg").textContent = "";
+  renderSheet();
+  $("#sheet-dialog").showModal();
+}
+// 機材登録の画面から「表で登録」へ。入力中の内容を表に引き継ぐ
+$("#btn-sheet-eq").addEventListener("click", () => {
+  const typed = readEqForm();
+  const prefill = typed.name ? [typed] : [];
+  $("#eq-dialog").close();
+  openSheetDialog(prefill);
+});
+$("#sheet-add-row").addEventListener("click", () => { sheetRows.push(emptySheetRow()); renderSheet(); const l = $("#sheet-body").querySelector("tr:last-child input[data-k=name]"); if (l) l.focus(); });
+$("#sheet-dialog").addEventListener("close", closePortsPop);
+$("#sheet-cancel").addEventListener("click", () => $("#sheet-dialog").close());
+$("#sheet-close").addEventListener("click", () => $("#sheet-dialog").close());
+$("#sheet-ok").addEventListener("click", async () => {
+  const msg = (t) => { $("#sheet-msg").textContent = t; };
+  msg("");
+  const items = [];
+  for (let i = 0; i < sheetRows.length; i++) {
+    const r = sheetRows[i];
+    if (sheetRowEmpty(r)) continue;
+    const no = (i + 1) + "行目: ";
+    if (!String(r.name).trim()) return msg(no + "製品名を入力してください");
+    const pt = { ports: (r.ports || []).map((p) => ({ io: p.io, kind: "", type: p.type, qty: Math.max(1, Math.min(64, parseInt(p.qty, 10) || 1)) })) };
+    const num = (v, label) => { if (String(v).trim() === "") return null; const n = parseFloat(String(v).normalize("NFKC")); return isNaN(n) || n < 0 ? NaN : n; };
+    const volt = num(r.volt), amp = num(r.amp);
+    let power = num(r.power);
+    if ([volt, amp, power].some((x) => Number.isNaN(x))) return msg(no + "電圧・電流・消費電力は 0 以上の数字で入力してください");
+    if (power == null && volt != null && amp != null) power = calcPower(volt, amp);
+    items.push({ category: r.category || CATEGORIES[0], name: String(r.name).trim(), maker: String(r.maker).trim(), rated_voltage: volt, rated_current: amp, power_w: power, ports: pt.ports });
+  }
+  if (!items.length) return msg("登録する機材がありません");
+  if (items.length === 1) {
+    const it = items[0], dups = findDuplicateEquipment(it.name, null);
+    let id = null;
+    if (dups.length) { const c = await askDuplicate(it, dups, false); if (!c) return; if (c !== "new") id = c; }
+    const { error } = id ? await sb.from("equipment").update(it).eq("id", id) : await sb.from("equipment").insert(it);
+    if (error) return msg("保存に失敗しました: " + error.message);
+    $("#sheet-dialog").close(); toast(id ? "機材を更新しました" : "機材を登録しました"); await loadEquipment();
+    return;
+  }
+  await saveBatch(items, { msg, btn: $("#sheet-ok"), close: () => $("#sheet-dialog").close() });
+});
+
+// コネクターの要約(表のセルに出す短い文字)
+function portsSummary(ports) {
+  if (!ports || !ports.length) return "＋ コネクターを選ぶ";
+  return ports.map((p) => ioShort(p.io) + " " + p.type + (p.qty > 1 ? "×" + p.qty : "")).join(" / ");
+}
+// 表のコネクター欄を押すと出る、コネクターの選択パネル(入出力・種類・数を選ぶだけ)
+function openPortsPop(btn, row) {
+  closePortsPop();
+  const pop = h("div", { id: "ports-pop", class: "ports-pop" });
+  const redraw = () => {
+    pop.innerHTML = "";
+    pop.append(h("div", { class: "pp-title" }, "コネクター"));
+    (row.ports || []).forEach((p, i) => {
+      const io = h("select", {}, ...IO_OPTIONS.map((o) => h("option", { value: o }, o)));
+      io.value = p.io;
+      io.addEventListener("change", () => { p.io = io.value; sync(); });
+      const ty = h("select", {}, ...CONNECTOR_TYPES.map((o) => h("option", { value: o }, o)));
+      ty.value = p.type;
+      ty.addEventListener("change", () => { p.type = ty.value; sync(); });
+      const qty = h("input", { type: "number", min: "1", max: "64", value: String(p.qty || 1), title: "数" });
+      qty.addEventListener("input", () => { p.qty = Math.max(1, Math.min(64, parseInt(qty.value, 10) || 1)); sync(); });
+      pop.append(h("div", { class: "pp-row" }, io, ty, h("span", {}, "×"), qty, h("button", { type: "button", class: "mini", title: "削除", onClick: () => { row.ports.splice(i, 1); sync(); redraw(); } }, "✕")));
+    });
+    pop.append(h("div", { class: "pp-quick" },
+      h("button", { type: "button", class: "mini", onClick: () => { row.ports = row.ports || []; row.ports.push({ io: "INPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }); sync(); redraw(); } }, "＋ 入力"),
+      h("button", { type: "button", class: "mini", onClick: () => { row.ports = row.ports || []; row.ports.push({ io: "OUTPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }); sync(); redraw(); } }, "＋ 出力"),
+      h("button", { type: "button", class: "mini primary", onClick: closePortsPop }, "閉じる")));
+  };
+  const sync = () => { btn.textContent = portsSummary(row.ports); updateSheetCount(); };
+  if (!row.ports || !row.ports.length) { row.ports = [{ io: "INPUT", type: CONNECTOR_TYPES.includes("HDMI") ? "HDMI" : CONNECTOR_TYPES[0], qty: 1 }]; sync(); }
+  redraw();
+  const dlg = $("#sheet-dialog");
+  dlg.append(pop);
+  const r = btn.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left - d.left, d.width - 340)) + "px";
+  pop.style.top = (r.bottom - d.top + 2) + "px";
+  setTimeout(() => document.addEventListener("mousedown", portsPopOutside), 0);
+}
+function portsPopOutside(e) { const pop = $("#ports-pop"); if (pop && !pop.contains(e.target) && !e.target.closest(".sheet-ports")) closePortsPop(); }
+function closePortsPop() { const pop = $("#ports-pop"); if (pop) pop.remove(); document.removeEventListener("mousedown", portsPopOutside); }

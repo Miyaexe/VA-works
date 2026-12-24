@@ -1,6 +1,8 @@
 // 表示言語(日本語 / English)。画面に出る日本語を、English のときだけ画面側で英語に置き換える。
 // 文字列は DOM(画面)に出た時点で置き換えるので、メッセージ・確認ダイアログ・配線図の文字・出力画像も同じ仕組みで切り替わる。
 const I18N_EXACT = {
+  "表で登録": "Register in table", "コネクター(押して選ぶ)": "Connectors (click to choose)", "＋ コネクターを選ぶ": "+ Choose connectors", "＋ 入力": "+ Input", "＋ 出力": "+ Output", "閉じる": "Close",
+  "表で一括登録": "Bulk register (table)", "機材を表で一括登録": "Bulk register equipment (table)", "＋ 行を追加": "+ Add row", "複製": "Copy",
   "登録されている内容を見る": "View registered details", "いま入力した内容を見る": "View what you entered", "製品名": "Product name", "メーカー": "Maker", "カテゴリー": "Category", "定格電圧": "Rated voltage", "定格電流": "Rated current", "消費電力": "Power", "コネクター": "Connectors",
   "いちど .vawk ファイルに保存すると、そのファイルに自動で上書きします。": "Once saved to a .vawk file, changes are automatically written back to that file.",
   "アップデートがあります": "Update available", "アップデート内容": "What's new", "あとで": "Later", "(アップデート内容の記載はありません)": "(No release notes)",
