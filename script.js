@@ -1164,9 +1164,7 @@ function openEquipmentDialog(eq) {
   updateDanteBar();
   $("#eq-msg").textContent = "";
   renderPortRows();
-  batchItems = [];
-  $("#btn-batch-add").hidden = !!eq; // まとめて登録は、新しい機材の登録のときだけ
-  renderBatch();
+  $("#btn-sheet-eq").hidden = !!eq; // 表で登録は、新しい機材の登録のときだけ
   $("#eq-dialog").showModal();
 }
 
@@ -1247,44 +1245,13 @@ function readEqForm() {
   };
 }
 
-// ---------- まとめて登録(リストに貯めて、一度に登録) ----------
-let batchItems = [];
-function renderBatch() {
-  const box = $("#batch-box"), list = $("#batch-list");
-  box.hidden = !batchItems.length;
-  list.innerHTML = "";
-  batchItems.forEach((it, i) => list.append(h("div", { class: "batch-row" },
-    h("span", { class: "batch-name" }, it.name), h("small", {}, [it.maker, it.category].filter(Boolean).join(" / ")),
-    h("button", { type: "button", class: "mini", title: "リストから外す", onClick: () => { batchItems.splice(i, 1); renderBatch(); } }, "✕"))));
-  $("#batch-count").textContent = batchItems.length;
-  const typed = $("#f-name").value.trim() ? 1 : 0;
-  const n = batchItems.length + typed;
-  $("#eq-save").textContent = editingEq ? "保存" : n >= 2 ? n + "件をまとめて登録" : "保存";
-}
-$("#f-name").addEventListener("input", renderBatch);
-$("#btn-batch-add").addEventListener("click", () => {
-  const p = readEqForm();
-  if (!p.name) { $("#eq-msg").textContent = "製品名を入力してください"; $("#f-name").focus(); return; }
-  const k = normName(p.name);
-  if (batchItems.some((x) => normName(x.name) === k)) { $("#eq-msg").textContent = "「" + p.name + "」はすでにリストに入っています"; return; }
-  $("#eq-msg").textContent = "";
-  batchItems.push(p);
-  $("#f-name").value = ""; // 製品名だけ空にして、ほかの入力(メーカー・定格・コネクター)は残す。似た機材をすぐ続けて入力できる
-  renderBatch();
-  $("#f-name").focus();
-});
-
 $("#eq-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = readEqForm();
-  const items = batchItems.slice();
-  if (payload.name) items.push(payload);
-  if (!items.length) {
+  if (!payload.name) {
     $("#eq-msg").textContent = "製品名を入力してください";
     return;
   }
-  if (!editingEq && items.length >= 2) return saveBatch(items);
-  if (!payload.name) { $("#eq-msg").textContent = "製品名を入力してください"; return; }
   // 同じ名前の機材がすでにあるときは、どう登録するか選んでもらう
   let targetId = editingEq ? editingEq.id : null;
   const dups = findDuplicateEquipment(payload.name, editingEq && editingEq.id);
@@ -2757,11 +2724,10 @@ function openSheetDialog(prefill) {
   renderSheet();
   $("#sheet-dialog").showModal();
 }
-// 機材登録の画面から「表で登録」へ。入力中の内容(リストに貯めた分も)を表に引き継ぐ
+// 機材登録の画面から「表で登録」へ。入力中の内容を表に引き継ぐ
 $("#btn-sheet-eq").addEventListener("click", () => {
   const typed = readEqForm();
-  const prefill = batchItems.slice();
-  if (typed.name) prefill.push(typed);
+  const prefill = typed.name ? [typed] : [];
   $("#eq-dialog").close();
   openSheetDialog(prefill);
 });
