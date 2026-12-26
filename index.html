@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VA-works 配線図作成</title>
+  <script>try{var u=(JSON.parse(localStorage.getItem("va-works-settings"))||{}).ui;document.documentElement.setAttribute("data-ui",u==="new"?"new":"classic")}catch(e){}</script>
   <script>try{var t=(JSON.parse(localStorage.getItem("va-works-settings"))||{}).theme;document.documentElement.setAttribute("data-theme",t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light")}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ui2.css">
 </head>
 <body>
   <div id="config-banner" class="banner" hidden>
@@ -213,6 +215,11 @@
             <label><input type="radio" name="theme" value="light"> ライト</label>
             <label><input type="radio" name="theme" value="dark"> ダーク</label>
             <label><input type="radio" name="theme" value="system"> この端末の設定に合わせる</label>
+          </section>
+          <section class="set-sec">
+            <h3>画面デザイン</h3>
+            <label><input type="radio" name="ui" value="classic"> これまでの画面</label>
+            <label><input type="radio" name="ui" value="new"> 新しい画面(試用中)</label>
           </section>
           <section class="set-sec">
             <h3>バージョン情報</h3>

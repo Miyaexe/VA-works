@@ -1795,11 +1795,11 @@ async function exportOutput() {
 // ---------- 設定(アカウントごとに保存) ----------
 const SETTINGS_KEY = "va-works-settings";
 const SAVE_MODES = { manual: 0, auto10: 10, auto30: 30 }; // 値 = 自動保存の間隔(分)
-let settings = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", favorites: [] };
+let settings = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", folderName: "", lang: "ja", theme: "light", ui: "classic", favorites: [] };
 let autoTimer = null;
 
-const ACCOUNT_KEYS = ["exportItems", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "favorites"]; // アカウントごとに保存する項目
-const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", favorites: [] };
+const ACCOUNT_KEYS = ["exportItems", "saveMode", "exportFormat", "exportSize", "exportDest", "lang", "theme", "ui", "favorites"]; // アカウントごとに保存する項目
+const DEFAULT_SETTINGS = { exportItems: ["diagram"], saveMode: "manual", exportFormat: "png", exportSize: "A3", exportDest: "folder", lang: "ja", theme: "light", ui: "classic", favorites: [] };
 
 function readSettingsObj(o) {
   if (!o || typeof o !== "object") return;
@@ -1812,6 +1812,7 @@ function readSettingsObj(o) {
   if (Array.isArray(o.favorites)) settings.favorites = o.favorites.filter((x) => typeof x === "string");
   if (o.lang === "ja" || o.lang === "en") settings.lang = o.lang;
   if (["light", "dark", "system"].includes(o.theme)) settings.theme = o.theme;
+  if (o.ui === "classic" || o.ui === "new") settings.ui = o.ui;
 }
 
 // このブラウザには「選んだフォルダの名前」と、表示のちらつき防止の言語だけを覚える(設定の本体はアカウントに保存)
@@ -1821,6 +1822,7 @@ function loadSettings() {
     if (o && typeof o.folderName === "string") settings.folderName = o.folderName;
     if (o && (o.lang === "ja" || o.lang === "en")) settings.lang = o.lang;
     if (o && ["light", "dark", "system"].includes(o.theme)) settings.theme = o.theme;
+    if (o && (o.ui === "classic" || o.ui === "new")) settings.ui = o.ui;
   } catch (e) {
     /* 保存できない環境では初期値のまま */
   }
@@ -1828,7 +1830,7 @@ function loadSettings() {
 
 function storeSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme, ui: settings.ui }));
   } catch (e) {
     /* 保存できなくても、このページを開いている間は有効 */
   }
@@ -1849,10 +1851,15 @@ function applyTheme() {
   const dark = settings.theme === "dark" || (settings.theme === "system" && darkQuery && darkQuery.matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 }
+// 画面デザイン: classic=これまでの画面 / new=新しい画面(見比べ用)
+function applyUi() {
+  document.documentElement.setAttribute("data-ui", settings.ui === "new" ? "new" : "classic");
+}
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if (settings.theme === "system") applyTheme(); });
 
 function refreshSettingsUI() {
   applyTheme();
+  applyUi();
   applyPrintSize();
   setLanguage(settings.lang);
   applyAutoSave();
@@ -1871,7 +1878,7 @@ async function syncAccountSettings() {
   if (uid === settingsUserId) return;
   settingsUserId = uid;
   if (!uid) {
-    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang, theme: settings.theme, favorites: [] });
+    Object.assign(settings, DEFAULT_SETTINGS, { lang: settings.lang, theme: settings.theme, ui: settings.ui, favorites: [] });
     refreshSettingsUI();
     return;
   }
@@ -1888,7 +1895,7 @@ async function syncAccountSettings() {
 }
 
 function storeSettingsLocalOnly() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme })); } catch (e) { /* 無視 */ }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ folderName: settings.folderName, lang: settings.lang, theme: settings.theme, ui: settings.ui })); } catch (e) { /* 無視 */ }
 }
 
 function applyAutoSave() {
@@ -1918,6 +1925,7 @@ function updateAccountUI() {
   $("#acct-cur").textContent = displayName();
   document.querySelectorAll('input[name="lang"]').forEach((r) => { r.checked = r.value === settings.lang; });
   document.querySelectorAll('input[name="theme"]').forEach((r) => { r.checked = r.value === settings.theme; });
+  document.querySelectorAll('input[name="ui"]').forEach((r) => { r.checked = r.value === settings.ui; });
 }
 const acctMsg = (id, text, ok) => {
   const el = $(id);
@@ -1978,6 +1986,16 @@ document.querySelectorAll('input[name="theme"]').forEach((r) =>
     if (!r.checked) return;
     settings.theme = r.value;
     applyTheme();
+  applyUi();
+    storeSettings();
+  })
+);
+
+document.querySelectorAll('input[name="ui"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    settings.ui = r.value;
+    applyUi();
     storeSettings();
   })
 );
@@ -2157,6 +2175,7 @@ async function init() {
   rebuildCategoryFilter();
   loadSettings();
   applyTheme();
+  applyUi();
   applyPrintSize();
   i18nStart();
   setLanguage(settings.lang);

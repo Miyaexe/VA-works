@@ -19,6 +19,7 @@ on:
       - "desktop/**"
       - "index.html"
       - "style.css"
+      - "ui2.css"
       - "config.js"
       - "constants.js"
       - "i18n.js"
