@@ -5,7 +5,7 @@ const path = require("path");
 
 const root = path.join(__dirname, "..", "..");
 const out = path.join(__dirname, "..", "app");
-const FILES = ["index.html", "style.css", "ui2.css", "config.js", "constants.js", "i18n.js", "desktop.js", "diagram.js", "xlsx.js", "script.js"];
+const FILES = ["index.html", "style.css", "config.js", "constants.js", "i18n.js", "desktop.js", "diagram.js", "xlsx.js", "script.js"];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
