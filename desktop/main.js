@@ -45,6 +45,7 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId("com.vaworks.desktop");
     Menu.setApplicationMenu(null);
     createWindow();
+    startupCheck = checkUpdate(); // 画面の読み込みを待たずに、起動と同時に更新を確認しはじめる
   });
   app.on("window-all-closed", () => app.quit());
 }
@@ -159,21 +160,24 @@ ipcMain.handle("vawk:app-version", () => app.getVersion());
 function plainNotes(n) {
   if (!n) return "";
   if (Array.isArray(n)) n = n.map((x) => (x && x.note) || x).join("\n");
-  return String(n).replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  return String(n).replace(/<li[^>]*>/gi, "・").replace(/<br\s*\/?>\n?/gi, "\n").replace(/<\/(p|li|h\d)>\n?/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 }
+// ふつうは更新の確認と一緒に取れた説明文(fallback)を使う。空のときだけ GitHub に取りに行く(通信を1回減らして早く出す)
+const isDefaultNote = (t) => /^Windows 用インストーラーです/.test(t);
 async function releaseNotes(version, fallback) {
+  const fromFeed = plainNotes(fallback);
+  if (fromFeed) return isDefaultNote(fromFeed) ? "" : fromFeed;
   try {
-    const res = await net.fetch("https://api.github.com/repos/Miyaexe/VA-works/releases/tags/desktop-v" + version, { headers: { Accept: "application/vnd.github+json", "User-Agent": "VA-works" } });
+    const res = await net.fetch("https://api.github.com/repos/Miyaexe/VA-works/releases/tags/desktop-v" + version, { headers: { Accept: "application/vnd.github+json", "User-Agent": "VA-works" }, signal: AbortSignal.timeout(3000) });
     if (res.ok) {
-      const j = await res.json();
-      const b = String(j.body || "").trim();
-      if (b && !/^Windows 用インストーラーです/.test(b)) return b;
+      const b = String((await res.json()).body || "").trim();
+      if (!isDefaultNote(b)) return b;
     }
-  } catch (_) { /* 取れなければ下の fallback */ }
-  return plainNotes(fallback);
+  } catch (_) { /* 取れなければ説明文なしで出す */ }
+  return "";
 }
 
-ipcMain.handle("vawk:check-update", async () => {
+async function checkUpdate() {
   const current = app.getVersion();
   if (!app.isPackaged) return { current, available: false, dev: true }; // 開発中(npm start)は更新しない
   try {
@@ -185,6 +189,15 @@ ipcMain.handle("vawk:check-update", async () => {
   } catch (e) {
     return { current, error: String((e && e.message) || e) };
   }
+}
+
+// 起動時に始めておいた確認の結果は、画面からの最初の依頼に渡す。2回目からは毎回あらためて確認する
+let startupCheck = null;
+ipcMain.handle("vawk:check-update", async () => {
+  const early = startupCheck;
+  startupCheck = null;
+  const r = early && (await early);
+  return r && !r.error ? r : checkUpdate();
 });
 
 ipcMain.handle("vawk:download-update", async () => {
