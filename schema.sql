@@ -142,3 +142,20 @@ create index if not exists projects_user_id_idx on public.projects (user_id);
 -- ・public.categories(name, grp = Visual/Audio, sort, aliases = 変更前の名前の一覧)
 -- ・public.admin_rename_category(old_name, new_name): 名前を変え、equipment.category も書き換える(管理者のみ)
 -- ・public.admin_delete_category(cat_name): 使っている機材があれば削除しない(管理者のみ)
+
+-- ⑩ お問い合わせ(アプリの「設定」→「お問い合わせ」と紹介サイトのフォーム)
+-- 本番に適用済み。送信(insert)だけを許可し、内容は Supabase の Table Editor で確認する。
+create table if not exists public.contact_messages (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  username text not null check (char_length(btrim(username)) between 1 and 50),
+  message text not null check (char_length(btrim(message)) between 1 and 2000)
+);
+alter table public.contact_messages enable row level security;
+drop policy if exists "contact_messages_insert" on public.contact_messages;
+create policy "contact_messages_insert" on public.contact_messages for insert to anon, authenticated with check (true);
+revoke all on public.contact_messages from anon, authenticated;
+grant insert (username, message) on public.contact_messages to anon, authenticated;
+-- Discord への通知: Webhook の URL は秘密なので、ここには書かず Supabase の Vault に
+-- discord_contact_webhook という名前で保存する。通知の関数 public.notify_contact_message() と
+-- トリガー contact_messages_notify は本番に適用済み(migration: notify_discord_on_contact_message)。

@@ -218,6 +218,8 @@ dialog.settings[open] { display: flex; flex-direction: column; }
 }
 .field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 13px; }
 .field input { max-width: 320px; }
+.field textarea { font: inherit; padding: 6px 8px; border: 1px solid #ced4da; border-radius: 6px; width: 100%; box-sizing: border-box; resize: vertical; }
+#contact-form .field { align-items: stretch; cursor: auto; }
 .acct-line { margin: 0 0 6px; }
 .acct-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .acct-actions .msg { font-size: 12px; }
