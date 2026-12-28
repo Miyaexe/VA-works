@@ -2526,7 +2526,7 @@ async function startupUpdateNotice() {
   dlg.oncancel = (e) => { if (updating) e.preventDefault(); };
   dlg.showModal();
 }
-if (window.vawkDesktop && window.vawkDesktop.checkUpdate) setTimeout(startupUpdateNotice, 1500);
+if (window.vawkDesktop && window.vawkDesktop.checkUpdate) startupUpdateNotice();
 
 // 設定を開くたびに、新しいバージョンがないか確認する
 $("#btn-settings").addEventListener("click", () => { refreshVersionInfo(); });
