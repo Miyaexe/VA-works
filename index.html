@@ -200,6 +200,7 @@
         <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
         <button type="button" role="tab" data-tab="categories" id="tab-categories" hidden>カテゴリー</button>
+        <button type="button" role="tab" data-tab="contact">お問い合わせ</button>
       </nav>
       <div class="set-pane">
         <div data-pane="general">
@@ -251,6 +252,17 @@
           <section class="set-sec">
             <h3>カテゴリーの編集</h3>
             <div id="cat-list"></div>
+          </section>
+        </div>
+        <div data-pane="contact" hidden>
+          <section class="set-sec">
+            <h3>お問い合わせ</h3>
+            <p class="muted">不具合の報告や要望はここから送れます。</p>
+            <form id="contact-form">
+              <label class="field">ユーザーネーム <input id="contact-name" type="text" maxlength="50" autocomplete="off" required></label>
+              <label class="field">お問い合わせ内容 <textarea id="contact-message" rows="6" maxlength="2000" required></textarea></label>
+              <div class="acct-actions"><button type="submit" id="contact-send" class="primary">送信</button><span id="contact-msg" class="msg" role="status"></span></div>
+            </form>
           </section>
         </div>
         <div data-pane="save" hidden>

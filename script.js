@@ -2008,6 +2008,8 @@ function openSettings() {
   showSettingsTab("general");
   acctMsg("#acct-name-msg", "");
   acctMsg("#acct-pw-msg", "");
+  acctMsg("#contact-msg", "");
+  if (user) $("#contact-name").value = displayName();
   openSettingsFields();
   $("#settings-dialog").showModal();
 }
@@ -2055,6 +2057,27 @@ document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
 $("#btn-pick-folder").addEventListener("click", pickFolder);
 $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
+
+// お問い合わせ: contact_messages に追加すると、データベース側から Discord に通知される
+$("#contact-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("#contact-name").value.trim();
+  const message = $("#contact-message").value.trim();
+  if (!username || !message) return acctMsg("#contact-msg", "ユーザーネームとお問い合わせ内容を入力してください");
+  if (!sb) return acctMsg("#contact-msg", "送信できませんでした。時間をおいてもう一度お試しください");
+  const btn = $("#contact-send");
+  btn.disabled = true;
+  acctMsg("#contact-msg", "");
+  let failed = true;
+  try {
+    // 送るだけ(内容の読み出しは許可していないので .select() は付けない)
+    failed = !!(await sb.from("contact_messages").insert({ username, message })).error;
+  } catch (err) { /* 通信できないとき */ }
+  btn.disabled = false;
+  if (failed) return acctMsg("#contact-msg", "送信できませんでした。時間をおいてもう一度お試しください");
+  $("#contact-message").value = "";
+  acctMsg("#contact-msg", "送信しました。ありがとうございます。", true);
+});
 
 // ---------- イベント登録 ----------
 $("#event-name").addEventListener("input", (e) => { e.target.classList.remove("need"); project.eventName = e.target.value; markDirty(); draw(); });
