@@ -8,6 +8,37 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- 起動画面(PCアプリだけ。Web版では URL に ?splash を付けると確認できる) -->
+  <div id="splash" aria-hidden="true">
+    <svg class="splash-logo" viewBox="0 0 512 512">
+      <rect x="16" y="16" width="481" height="481" rx="96" fill="#1c7ed6"/>
+      <rect x="70" y="110" width="161" height="91" rx="14" fill="#fff"/>
+      <rect x="282" y="312" width="161" height="91" rx="14" fill="#fff"/>
+      <path d="M231 156H257V358H283" fill="none" stroke="#ffd43b" stroke-width="14" stroke-linejoin="round"/>
+      <circle cx="231" cy="156" r="15" fill="#ffd43b"/>
+      <circle cx="283" cy="358" r="15" fill="#ffd43b"/>
+    </svg>
+    <div class="splash-name">VA-works</div>
+    <svg class="splash-wire" viewBox="0 0 240 24">
+      <line class="splash-line" x1="21" y1="12" x2="219" y2="12" pathLength="1"/>
+      <circle class="splash-port from" cx="12" cy="12" r="8"/>
+      <circle class="splash-port to" cx="228" cy="12" r="8"/>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("splash");
+      if (!window.vawkDesktop && !/[?&]splash\b/.test(location.search)) { el.remove(); window.splashDone = Promise.resolve(); return; }
+      // つながる(約1.5秒)→ 少し見せる → 消えて作成画面へ
+      window.splashDone = new Promise(function (done) {
+        setTimeout(function () {
+          el.classList.add("out");
+          setTimeout(function () { el.remove(); done(); }, 300);
+        }, 1900);
+      });
+    })();
+  </script>
+
   <div id="config-banner" class="banner" hidden>
     config.js に Supabase の URL と anon key を設定してください(README参照)。設定するまで機材の登録・保存はできません。
   </div>

@@ -372,3 +372,21 @@ html[data-theme="dark"] dialog.export .export-actions { border-color: #373a40; }
 .ports-pop input[type=number] { width: 56px; }
 .ports-pop .pp-quick { display: flex; gap: 6px; margin-top: 6px; }
 .ports-pop .pp-quick .primary { margin-left: auto; }
+
+/* ---- 起動画面(ロゴと、2つのコネクターがつながるアニメーション) ---- */
+#splash { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #fff; transition: opacity 0.3s; }
+#splash.out { opacity: 0; pointer-events: none; }
+.splash-logo { width: 112px; height: 112px; }
+.splash-name { font-weight: 800; font-size: 28px; letter-spacing: 0.5px; color: #1c7ed6; }
+.splash-wire { width: 240px; height: 24px; margin-top: 18px; overflow: visible; }
+.splash-port { fill: #fff; stroke: #adb5bd; stroke-width: 3; }
+.splash-port.from { animation: splash-on 0.2s 0.2s forwards; }
+.splash-port.to { animation: splash-on 0.2s 1.3s forwards; transform-box: fill-box; transform-origin: center; }
+.splash-line { stroke: #fab005; stroke-width: 4; stroke-dasharray: 1; stroke-dashoffset: 1; animation: splash-draw 1s 0.35s ease-in-out forwards; }
+@keyframes splash-draw { to { stroke-dashoffset: 0; } }
+@keyframes splash-on { to { fill: #ffd43b; stroke: #fab005; } }
+html[data-theme="dark"] #splash { background: #1a1b1e; }
+html[data-theme="dark"] .splash-name { color: #4dabf7; }
+html[data-theme="dark"] .splash-port { fill: #1a1b1e; stroke: #5c5f66; }
+@media (prefers-reduced-motion: reduce) { .splash-line, .splash-port { animation-duration: 0.01s; animation-delay: 0s; } }
+@media print { #splash { display: none; } }

@@ -2512,6 +2512,8 @@ async function startupUpdateNotice() {
   if (!d || !d.checkUpdate) return;
   const r = await d.checkUpdate().catch(() => null);
   if (!r || !r.available || updating) return;
+  await window.splashDone; // 起動画面が終わってから出す
+  if (updating) return;
   const dlg = $("#update-dialog");
   $("#update-title").textContent = tr("新しいバージョン " + r.version + " があります(現在のバージョン " + r.current + ")");
   $("#update-notes").textContent = r.notes || tr("(アップデート内容の記載はありません)");
