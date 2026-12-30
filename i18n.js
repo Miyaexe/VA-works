@@ -124,7 +124,7 @@ const I18N_EXACT = {
   "カテゴリー": "Categories", "カテゴリーの追加": "Add category", "カテゴリーの編集": "Edit categories", "カテゴリー名": "Category name", "追加": "Add", "削除": "Delete",
   "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
-  "お問い合わせ": "Contact", "不具合のご報告やご要望は、こちらからお送りください。": "Send bug reports and requests here.",
+  "お問い合わせ": "Contact", "ヘルプ": "Help", "マニュアル": "Manual", "マニュアルを開く": "Open manual", "新しいタブで開く": "Open in new tab", "アプリの操作方法をPDFでご覧いただけます。": "Read how to use the app (PDF, Japanese).", "不具合のご報告やご要望は、こちらからお送りください。": "Send bug reports and requests here.",
   "ユーザー名": "Username", "お問い合わせ内容": "Message", "送信": "Send",
   "ユーザー名とお問い合わせ内容を入力してください": "Enter your username and message",
   "送信できませんでした。時間をおいて再度お試しください。": "Could not send. Please try again later",

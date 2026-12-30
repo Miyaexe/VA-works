@@ -2057,6 +2057,14 @@ document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
 $("#btn-pick-folder").addEventListener("click", pickFolder);
 $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
+// マニュアル(PDF): アプリ内の画面で表示する。読み込みは開いたときに1回だけ
+$("#btn-manual").addEventListener("click", () => {
+  const f = $("#manual-frame");
+  if (!f.getAttribute("src")) f.src = "manual.pdf#view=FitH";
+  $("#manual-newtab").hidden = !!window.vawkDesktop; // PCアプリには「新しいタブ」がない
+  $("#manual-dialog").showModal();
+});
+$("#manual-close").addEventListener("click", () => $("#manual-dialog").close());
 
 // お問い合わせ: contact_messages に追加すると、データベース側から Discord に通知される
 $("#contact-form").addEventListener("submit", async (e) => {
