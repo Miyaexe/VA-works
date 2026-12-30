@@ -204,7 +204,7 @@ function renderLibrary() {
       (!q || (e.name + " " + (e.maker || "")).toLowerCase().includes(q))
   );
   if (!items.length) {
-    ul.append(h("li", { class: "empty" }, equipmentList.length ? (favOnly ? "お気に入りの機材がありません(♡で追加できます)" : "該当する機材がありません") : "機材がまだ登録されていません"));
+    ul.append(h("li", { class: "empty" }, equipmentList.length ? (favOnly ? "お気に入りの機材はありません(♡で追加できます)" : "該当する機材はありません") : "機材はまだ登録されていません"));
     return;
   }
   let lastGroup = null;
@@ -249,7 +249,7 @@ function toggleFavorite(eq) {
 }
 
 async function deleteEquipment(eq) {
-  if (!(await askConfirm("「" + eq.name + "」をライブラリから削除しますか?(シート上のカードは残ります)"))) return;
+  if (!(await askConfirm("「" + eq.name + "」をライブラリから削除してもよろしいですか?(シート上のカードは残ります)"))) return;
   const { error } = await sb.from("equipment").delete().eq("id", eq.id);
   if (error) return toast("削除に失敗しました: " + error.message);
   await loadEquipment();
@@ -309,7 +309,7 @@ function addConnection(cardA, portIdA, cardB, portIdB) {
   const pb = portOf(cardB, portIdB);
   if (!pa || !pb) return false;
   if (isPortUsed(cardA.id, portIdA) || isPortUsed(cardB.id, portIdB)) {
-    toast("すでに接続済みのポートです");
+    toast("このポートはすでに接続されています");
     return false;
   }
   const o = orientPorts(pa, pb);
@@ -338,26 +338,26 @@ function removeConnection(id) {
 // Quad: この機材の出力ポート4つ → 接続先機材の入力ポート4つ(1番目同士、2番目同士…で4本1組)
 function addQuad(cardA, outIds, cardB, inIds) {
   if (outIds.some((id) => { const p = portOf(cardA, id); return !p || p.type !== "BNC"; })) {
-    toast("Quad は BNC コネクターだけです");
+    toast("Quad は BNC コネクターのみ対応しています");
     return false;
   }
   if (outIds.length !== 4 || new Set(outIds).size !== 4) {
-    toast("Quad は、この機材の出力ポートを重複なく4つ選んでください");
+    toast("Quad は、この機材の出力ポートを、重複しないように4つ選択してください");
     return false;
   }
   if (inIds.length !== 4 || new Set(inIds).size !== 4) {
-    toast("Quad は接続先のポートを重複なく4つ選んでください");
+    toast("Quad は接続先のポートを、重複しないように4つ選択してください");
     return false;
   }
   for (let i = 0; i < 4; i++) {
     const pa = portOf(cardA, outIds[i]);
     const pb = portOf(cardB, inIds[i]);
     if (!pa || !isOutputPort(pa) || isPortUsed(cardA.id, outIds[i])) {
-      toast("この機材のポートが選べません");
+      toast("この機材のポートは選択できません");
       return false;
     }
     if (!pb || isPortUsed(cardB.id, inIds[i]) || !canConnect(pa, pb)) {
-      toast("接続できない組み合わせがあります(コネクターの種類が同じ組にしてください)");
+      toast("接続できない組み合わせがあります(同じ種類のコネクター同士を選択してください)");
       return false;
     }
   }
@@ -414,7 +414,7 @@ function renderInspector() {
       "div",
       { class: "add-row" },
       h("button", { onClick: () => { selectedCardId = null; render(); } }, "選択解除"),
-      h("button", { class: "danger", onClick: async () => { if (await askConfirm("このカードをシートから外しますか?(接続も削除されます)", "外す")) removeCard(card.id); } }, "シートから外す")
+      h("button", { class: "danger", onClick: async () => { if (await askConfirm("このカードをシートから外してもよろしいですか?(接続も削除されます)", "外す")) removeCard(card.id); } }, "シートから外す")
     )
   );
 
@@ -535,7 +535,7 @@ function connectionSection(card) {
   // この機材側は出力できる空きポートだけ(接続先は INPUT を持つ機材だけ)
   const outPorts = expandPorts(card.equipment.ports).filter((p) => !isPortUsed(card.id, p.id) && isOutputPort(p));
   if (!outPorts.length) {
-    sec.append(h("p", { class: "muted" }, "出力できる空きポートがありません。"));
+    sec.append(h("p", { class: "muted" }, "出力に使用できる空きポートがありません。"));
     return sec;
   }
 
@@ -622,8 +622,8 @@ function connectionSection(card) {
     if (!oc || !asg) {
       note.textContent =
         need() === 4 && new Set(myPorts().map((p) => p && p.id)).size !== 4
-          ? "出力ポートは重複しないように4つ選んでください。"
-          : "選んだ出力と同じコネクターの空いた INPUT を持つ機材が、シートにありません。";
+          ? "出力ポートは、重複しないように4つ選択してください。"
+          : "選択した出力と同じコネクターの空き INPUT を備えた機材が、シート上にありません。";
       addBtn.disabled = true;
       return;
     }
@@ -648,7 +648,7 @@ function connectionSection(card) {
 
   selMode.addEventListener("change", () => {
     if (need() === 4 && pool().length < 4) {
-      toast("Quad には、空いている BNC の出力ポートが4つ必要です");
+      toast("Quad には、空いている BNC 出力ポートが4つ必要です");
       selMode.value = "single";
     }
     buildMy();
@@ -660,10 +660,10 @@ function connectionSection(card) {
     if (!oc) return;
     const mine = myPorts().map((p) => p && p.id);
     const ids = [...targets.querySelectorAll("select")].map((s) => s.value);
-    if (mine.length !== need() || mine.some((v) => !v)) return toast("この機材の出力ポートを選んでください");
-    if (new Set(mine).size !== mine.length) return toast("この機材の出力ポートは重複しないように選んでください");
-    if (ids.length !== need() || ids.some((v) => !v)) return toast("接続先のポートを選んでください");
-    if (new Set(ids).size !== ids.length) return toast("接続先のポートは重複しないように選んでください");
+    if (mine.length !== need() || mine.some((v) => !v)) return toast("この機材の出力ポートを選択してください");
+    if (new Set(mine).size !== mine.length) return toast("この機材の出力ポートは、重複しないように選択してください");
+    if (ids.length !== need() || ids.some((v) => !v)) return toast("接続先のポートを選択してください");
+    if (new Set(ids).size !== ids.length) return toast("接続先のポートは、重複しないように選択してください");
     if (selMode.value === "quad") addQuad(card, mine, oc, ids);
     else addConnection(card, mine[0], oc, ids[0]);
   });
@@ -753,7 +753,7 @@ async function registerAsAccessory(dragged, target, origin) {
   const hasConn = project.connections.some((cn) => cn.from.card === dragged.id || cn.to.card === dragged.id);
   const name = cardName(dragged);
   const tname = cardName(target);
-  if (hasConn && !(await askConfirm("「" + name + "」を「" + tname + "」のアクセサリーにします。\n接続している配線は外れ、シートからカードは消えます。よろしいですか?", "登録する"))) {
+  if (hasConn && !(await askConfirm("「" + name + "」を「" + tname + "」のアクセサリーにします。\n接続中の配線は解除され、カードはシートから削除されます。よろしいですか?", "登録する"))) {
     dragged.x = origin.x; dragged.y = origin.y; // やめたときは元の場所に戻す
     draw();
     return;
@@ -784,11 +784,11 @@ function moveConnectionEnd(connId, cardA, portIdA, cardC, portIdC) {
   const isFrom = cn.from.card === cardA.id && cn.from.port === portIdA;
 
   if (isPortUsed(cardC.id, portIdC)) {
-    toast("そのポートはすでに接続済みです");
+    toast("このポートはすでに接続されています");
     return false;
   }
   if (isFrom ? !isOutputPort(pc) : !isInputPort(pc)) {
-    toast(isFrom ? "OUTPUT の丸は、ほかの OUTPUT の丸にだけ付け替えできます" : "INPUT の丸は、ほかの INPUT の丸にだけ付け替えできます");
+    toast(isFrom ? "OUTPUT の接続点は、別の OUTPUT の接続点にのみ付け替えできます" : "INPUT の接続点は、別の INPUT の接続点にのみ付け替えできます");
     return false;
   }
   if (pc.type !== pa.type) {
@@ -797,7 +797,7 @@ function moveConnectionEnd(connId, cardA, portIdA, cardC, portIdC) {
   }
   const members = movingSet(cn, isFrom);
   if (members.some((m) => (isFrom ? m.to.card : m.from.card) === cardC.id)) {
-    toast("接続の相手と同じ機材には付け替えできません");
+    toast("接続相手と同じ機材には付け替えできません");
     return false;
   }
   members.forEach((m) => {
@@ -958,7 +958,7 @@ svg.addEventListener("contextmenu", async (e) => {
   const el = e.target.closest("[data-conn]");
   if (!el) return;
   e.preventDefault();
-  if (await askConfirm("この接続を削除しますか?", "削除")) removeConnection(el.getAttribute("data-conn"));
+  if (await askConfirm("この接続を削除してもよろしいですか?", "削除")) removeConnection(el.getAttribute("data-conn"));
 });
 
 // 手で動かした線は、ダブルクリックで自動ルートに戻す
@@ -970,7 +970,7 @@ svg.addEventListener("dblclick", (e) => {
     delete cn.manual;
     markDirty();
     render();
-    toast("線を自動ルートに戻しました");
+    toast("配線を自動ルートに戻しました");
   }
 });
 
@@ -1040,7 +1040,7 @@ let formPorts = [];
 
 function requireLogin() {
   if (!sb) {
-    toast("config.js に Supabase の設定を入れてください");
+    toast("config.js に Supabase の接続情報を設定してください");
     return false;
   }
   if (!user) {
@@ -1132,8 +1132,8 @@ function updateDanteBar() {
   b.setAttribute("aria-pressed", danteOn ? "true" : "false");
   b.textContent = danteOn ? "Dante ✓" : "Dante";
   $("#dante-note").textContent = danteOn
-    ? "カードに Dante Primary / Dante Secondary が付きます(LAN として接続できます)"
-    : "押すと、カードに Dante Primary / Dante Secondary が付きます";
+    ? "カードに Dante Primary / Dante Secondary が追加されます(LAN として接続できます)"
+    : "選択すると、カードに Dante Primary / Dante Secondary が追加されます";
 }
 
 $("#f-category").addEventListener("change", async (e) => {
@@ -1278,7 +1278,7 @@ async function saveBatch(items, ui) {
   const names = new Map();
   for (const it of items) {
     const k = normName(it.name);
-    if (names.has(k)) { ui.msg("「" + it.name + "」が2回入っています。1つにしてください"); return; }
+    if (names.has(k)) { ui.msg("「" + it.name + "」が2回入力されています。1件にまとめてください"); return; }
     names.set(k, 1);
   }
   const inserts = [], updates = [];
@@ -1333,13 +1333,13 @@ function askDuplicate(payload, dups, editing) {
       h("label", { class: "dup-opt" },
         h("input", { type: "radio", name: "dup-choice", value, checked }),
         h("span", {}, h("b", {}, title), sub ? h("small", {}, sub) : null)),
-      detail ? equipmentDetails(detail, "登録されている内容を見る") : null);
+      detail ? equipmentDetails(detail, "登録済みの内容を確認する") : null);
     const desc = (e) => [e.maker, e.category, e.power_w != null ? e.power_w + " W" : ""].filter(Boolean).join(" / ");
-    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(この機材は削除されず、内容だけ入れ替わります)" : ""), !editing && i === 0, e)));
-    list.append(opt("new", "別の機材として新しく登録する", "同じ名前の機材が複数になります", false, null));
-    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "同じ名前のまま、いまの機材を更新します", true, null));
-    list.append(h("div", { class: "dup-item dup-new" }, equipmentDetails(payload, "いま入力した内容を見る")));
-    $("#dup-message").textContent = tr("同じ名前の機材がすでに登録されています。どうしますか?");
+    dups.forEach((e, i) => list.append(opt(e.id, "「" + e.name + "」を上書きする", desc(e) + (editing ? "(機材は削除されず、登録内容のみ置き換わります)" : ""), !editing && i === 0, e)));
+    list.append(opt("new", "別の機材として新しく登録する", "同じ名前の機材が複数登録されます", false, null));
+    if (editing) list.append(opt("keep", "この機材をそのまま保存する", "名前を変更せず、現在の機材を更新します", true, null));
+    list.append(h("div", { class: "dup-item dup-new" }, equipmentDetails(payload, "今回の入力内容を確認する")));
+    $("#dup-message").textContent = tr("同じ名前の機材がすでに登録されています。処理方法を選択してください。");
     const ok = $("#dup-ok"), cancel = $("#dup-cancel");
     const done = (v) => { ok.onclick = null; cancel.onclick = null; dlg.oncancel = null; if (dlg.open) dlg.close(); resolve(v); };
     ok.onclick = () => { const r = list.querySelector("input:checked"); done(r ? r.value : null); };
@@ -1376,7 +1376,7 @@ function setAuthMode(mode) {
 }
 
 function openAuth() {
-  if (!sb) return toast("config.js に Supabase の設定を入れてください");
+  if (!sb) return toast("config.js に Supabase の接続情報を設定してください");
   setAuthMode("login");
   $("#auth-dialog").showModal();
 }
@@ -1391,21 +1391,21 @@ $("#auth-form").addEventListener("submit", async (e) => {
   const name = $("#auth-username").value.trim();
   const pw = $("#auth-password").value;
   msg("");
-  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return msg("ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字小文字は区別されません)");
-  if (pw.length < 6) return msg("パスワードは6文字以上にしてください");
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return msg("ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字と小文字は区別されません)");
+  if (pw.length < 6) return msg("パスワードは6文字以上で設定してください");
 
   const row = await findUsername(name);
   if (authMode === "register") {
-    if (row) return msg("このユーザー名はすでに使われています"); // 変更前の古い名前も予約されたまま
+    if (row) return msg("このユーザー名はすでに使用されています"); // 変更前の古い名前も予約されたまま
     const { data, error } = await sb.auth.signUp({ email: toEmail(name), password: pw, options: { data: { username: name } } });
-    if (error) return msg(/registered|already|exists/i.test(error.message) ? "このユーザー名はすでに使われています" : error.message);
-    if (!data.session) return msg("登録は完了しましたが、Supabaseの「Confirm email」がオンのためログインできません。READMEの手順2を確認してください");
+    if (error) return msg(/registered|already|exists/i.test(error.message) ? "このユーザー名はすでに使用されています" : error.message);
+    if (!data.session) return msg("登録は完了しましたが、Supabase の「Confirm email」が有効なためログインできません。README の手順2をご確認ください");
     await sb.from("usernames").insert({ username: name.toLowerCase(), display: name, email: toEmail(name), user_id: data.session.user.id });
   } else {
     // 変更後のユーザー名は usernames の表から内部メールを引く。表にない古いアカウントは従来どおり
-    if (row && !row.active) return msg("ユーザー名またはパスワードが違います");
+    if (row && !row.active) return msg("ユーザー名またはパスワードが正しくありません");
     const { error } = await sb.auth.signInWithPassword({ email: row ? row.email : toEmail(name), password: pw });
-    if (error) return msg("ユーザー名またはパスワードが違います");
+    if (error) return msg("ユーザー名またはパスワードが正しくありません");
   }
   $("#auth-dialog").close();
   $("#auth-password").value = "";
@@ -1624,7 +1624,7 @@ async function loadFolderHandle() {
 }
 
 async function pickFolder() {
-  if (!HAS_FOLDER_API) return toast("このブラウザではフォルダの指定ができません(Chrome / Edge で使えます)");
+  if (!HAS_FOLDER_API) return toast("このブラウザではフォルダを指定できません(Chrome / Edge をご利用ください)");
   try {
     const handle = await window.showDirectoryPicker({ mode: "readwrite" });
     await saveFolderHandle(handle);
@@ -1642,12 +1642,12 @@ async function exportToFolder(format) {
 }
 async function saveBlobToFolder(blob, name) {
   if (!HAS_FOLDER_API) {
-    toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
+    toast("このブラウザではフォルダに保存できません(Chrome / Edge をご利用ください)");
     return false;
   }
   const handle = await loadFolderHandle();
   if (!handle) {
-    toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
+    toast("出力先フォルダが未設定です。出力画面の「フォルダを選ぶ」から指定してください");
     return false;
   }
   // 前回のフォルダへの書き込み許可が切れていたら、ここで確認する
@@ -1675,7 +1675,7 @@ function loadGsi() {
     const sc = document.createElement("script");
     sc.src = "https://accounts.google.com/gsi/client";
     sc.onload = resolve;
-    sc.onerror = () => reject(new Error("Google のログイン部品を読み込めませんでした"));
+    sc.onerror = () => reject(new Error("Google ログインの読み込みに失敗しました"));
     document.head.append(sc);
   });
 }
@@ -1687,11 +1687,11 @@ async function driveAuth() {
       client_id: CONFIG.GOOGLE_CLIENT_ID,
       scope: "https://www.googleapis.com/auth/drive.file",
       callback: (r) => {
-        if (r.error || !r.access_token) return reject(new Error(r.error || "Google ドライブの許可が得られませんでした"));
+        if (r.error || !r.access_token) return reject(new Error(r.error || "Google ドライブへのアクセスが許可されませんでした"));
         driveToken = { value: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3000) * 1000 };
         resolve(driveToken.value);
       },
-      error_callback: (e) => reject(new Error((e && e.type) || "Google ドライブの許可が得られませんでした")),
+      error_callback: (e) => reject(new Error((e && e.type) || "Google ドライブへのアクセスが許可されませんでした")),
     });
     client.requestAccessToken();
   });
@@ -1709,7 +1709,7 @@ async function driveFolderId(token) {
     headers: Object.assign({ "Content-Type": "application/json" }, auth),
     body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder" }),
   });
-  if (!c.ok) throw new Error("ドライブにフォルダを作れませんでした");
+  if (!c.ok) throw new Error("ドライブにフォルダを作成できませんでした");
   return (await c.json()).id;
 }
 async function exportToDrive(format) {
@@ -1717,7 +1717,7 @@ async function exportToDrive(format) {
 }
 async function saveBlobToDrive(blob, name) {
   if (!CONFIG.GOOGLE_CLIENT_ID) {
-    toast("Google ドライブを使うには、config.js に GOOGLE_CLIENT_ID の設定が必要です(README参照)");
+    toast("Google ドライブのご利用には、config.js に GOOGLE_CLIENT_ID の設定が必要です(README をご参照ください)");
     return false;
   }
   const token = await driveAuth();
@@ -1776,8 +1776,8 @@ async function exportOutput() {
   try {
     // 出力先のフォルダが決まっていなければ、重い処理(配線図の作成)の前に知らせる
     if (settings.exportDest !== "drive") {
-      if (!HAS_FOLDER_API) return toast("このブラウザではフォルダへの保存ができません(Chrome / Edge で使えます)");
-      if (!(await loadFolderHandle())) return toast("出力先のフォルダが未設定です。出力画面で「フォルダを選ぶ」を押してください");
+      if (!HAS_FOLDER_API) return toast("このブラウザではフォルダに保存できません(Chrome / Edge をご利用ください)");
+      if (!(await loadFolderHandle())) return toast("出力先フォルダが未設定です。出力画面の「フォルダを選ぶ」から指定してください");
     }
     const files = [];
     for (const it of items) files.push(await buildExportFile(it));
@@ -1843,7 +1843,7 @@ async function pushAccountSettings() {
   if (error) toast("設定をアカウントに保存できませんでした: " + error.message);
 }
 
-// 配線図のシート以外の画面を、ライト/ダークに切り替える(system=この端末の設定に合わせる)
+// 配線図のシート以外の画面を、ライト/ダークに切り替える(system=端末の設定に合わせる)
 const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 function applyTheme() {
   const dark = settings.theme === "dark" || (settings.theme === "system" && darkQuery && darkQuery.matches);
@@ -1928,7 +1928,7 @@ const acctMsg = (id, text, ok) => {
 $("#acct-name-btn").addEventListener("click", async () => {
   acctMsg("#acct-name-msg", "");
   const name = $("#acct-newname").value.trim();
-  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return acctMsg("#acct-name-msg", "ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字小文字は区別されません)");
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) return acctMsg("#acct-name-msg", "ユーザー名は半角英数字・_・- の3〜20文字で入力してください(大文字と小文字は区別されません)");
   if (name === displayName()) return acctMsg("#acct-name-msg", "現在のユーザー名と同じです");
   const mine = await sb.from("usernames").select("*").eq("user_id", user.id);
   const rows = mine.data || [];
@@ -1936,9 +1936,9 @@ $("#acct-name-btn").addEventListener("click", async () => {
   const same = rows.find((r) => r.username === name.toLowerCase());
   if (!same) {
     const taken = await findUsername(name);
-    if (taken) return acctMsg("#acct-name-msg", "このユーザー名はすでに使われています");
+    if (taken) return acctMsg("#acct-name-msg", "このユーザー名はすでに使用されています");
     const ins = await sb.from("usernames").insert({ username: name.toLowerCase(), display: name, email: user.email, user_id: user.id });
-    if (ins.error) return acctMsg("#acct-name-msg", /duplicate|unique|already/i.test(ins.error.message) ? "このユーザー名はすでに使われています" : "ユーザー名を変更できませんでした");
+    if (ins.error) return acctMsg("#acct-name-msg", /duplicate|unique|already/i.test(ins.error.message) ? "このユーザー名はすでに使用されています" : "ユーザー名を変更できませんでした");
     // 古い名前ではログインできなくなる(名前は予約されたまま)。表にない古いアカウントは、いまの名前を無効な行として残す
     const old = displayName().toLowerCase();
     const oldRow = rows.find((r) => r.username === old);
@@ -1961,11 +1961,11 @@ $("#acct-name-btn").addEventListener("click", async () => {
 $("#acct-pw-btn").addEventListener("click", async () => {
   acctMsg("#acct-pw-msg", "");
   const cur = $("#acct-pw-cur").value, n1 = $("#acct-pw-new").value, n2 = $("#acct-pw-new2").value;
-  if (n1.length < 6) return acctMsg("#acct-pw-msg", "パスワードは6文字以上にしてください");
+  if (n1.length < 6) return acctMsg("#acct-pw-msg", "パスワードは6文字以上で設定してください");
   if (n1 !== n2) return acctMsg("#acct-pw-msg", "新しいパスワードが一致しません");
   // 本人確認として、現在のパスワードで入り直してから変更する
   const chk = await sb.auth.signInWithPassword({ email: user.email, password: cur });
-  if (chk.error) return acctMsg("#acct-pw-msg", "現在のパスワードが違います");
+  if (chk.error) return acctMsg("#acct-pw-msg", "現在のパスワードが正しくありません");
   const up = await sb.auth.updateUser({ password: n1 });
   if (up.error) return acctMsg("#acct-pw-msg", "パスワードを変更できませんでした");
   ["#acct-pw-cur", "#acct-pw-new", "#acct-pw-new2"].forEach((id) => { $(id).value = ""; });
@@ -2063,8 +2063,8 @@ $("#contact-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = $("#contact-name").value.trim();
   const message = $("#contact-message").value.trim();
-  if (!username || !message) return acctMsg("#contact-msg", "ユーザーネームとお問い合わせ内容を入力してください");
-  if (!sb) return acctMsg("#contact-msg", "送信できませんでした。時間をおいてもう一度お試しください");
+  if (!username || !message) return acctMsg("#contact-msg", "ユーザー名とお問い合わせ内容を入力してください");
+  if (!sb) return acctMsg("#contact-msg", "送信できませんでした。時間をおいて再度お試しください。");
   const btn = $("#contact-send");
   btn.disabled = true;
   acctMsg("#contact-msg", "");
@@ -2074,9 +2074,9 @@ $("#contact-form").addEventListener("submit", async (e) => {
     failed = !!(await sb.from("contact_messages").insert({ username, message })).error;
   } catch (err) { /* 通信できないとき */ }
   btn.disabled = false;
-  if (failed) return acctMsg("#contact-msg", "送信できませんでした。時間をおいてもう一度お試しください");
+  if (failed) return acctMsg("#contact-msg", "送信できませんでした。時間をおいて再度お試しください。");
   $("#contact-message").value = "";
-  acctMsg("#contact-msg", "送信しました。ありがとうございます。", true);
+  acctMsg("#contact-msg", "お問い合わせを送信しました。ご連絡ありがとうございます。", true);
 });
 
 // ---------- イベント登録 ----------
@@ -2113,7 +2113,7 @@ $("#export-run").addEventListener("click", () => {
   exportOutput();
 });
 $("#btn-new").addEventListener("click", async () => {
-  if (dirty && !(await askConfirm("未保存の変更があります。破棄して新規作成しますか?", "破棄して続ける"))) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄して新規作成してもよろしいですか?", "破棄して続ける"))) return;
   project = newProject();
   if (user) project.author = displayName();
   selectedCardId = null;
@@ -2223,7 +2223,7 @@ window.addEventListener("keydown", async (e) => {
   if (t && t.closest && t.closest("input, textarea, select, [contenteditable], dialog[open], .modal")) return;
   if (document.querySelector("dialog[open]")) return;
   e.preventDefault();
-  if (await askConfirm("このカードをシートから外しますか?(接続も削除されます)", "外す")) removeCard(selectedCardId);
+  if (await askConfirm("このカードをシートから外してもよろしいですか?(接続も削除されます)", "外す")) removeCard(selectedCardId);
 });
 
 // 注意文は画面内のダイアログで表示する(ブラウザ標準のダイアログは使わない)
@@ -2251,7 +2251,7 @@ window.addEventListener("keydown", async (e) => {
   const reload = e.key === "F5" || ((e.ctrlKey || e.metaKey) && (e.key === "r" || e.key === "R"));
   if (!reload || !dirty) return;
   e.preventDefault();
-  if (await askConfirm("未保存の変更があります。破棄して再読み込みしますか?", "破棄して再読み込み")) {
+  if (await askConfirm("未保存の変更があります。破棄して再読み込みしてもよろしいですか?", "破棄して再読み込み")) {
     skipUnloadWarn = true;
     location.reload();
   }
@@ -2375,7 +2375,7 @@ async function openVawkFile(file, handle) {
   }
   const clean = sanitizeVawk(o);
   if (!clean) return toast("ファイルを読み込めませんでした(配線図のデータが壊れています)");
-  if (dirty && !(await askConfirm("未保存の変更があります。破棄して開きますか?", "破棄して続ける"))) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。破棄してファイルを開いてもよろしいですか?", "破棄して続ける"))) return;
   project = {
     source: "file", // 開いたあとの「保存」は、このファイルへの上書き
     fileHandle: handle || null,
@@ -2471,7 +2471,7 @@ async function refreshVersionInfo() {
   st.textContent = "更新を確認しています...";
   const r = await d.checkUpdate();
   if (updating) return;
-  if (r && r.error) st.textContent = "更新を確認できませんでした(インターネットに接続されているか確認してください)";
+  if (r && r.error) st.textContent = "更新を確認できませんでした(インターネット接続をご確認ください)";
   else if (r && r.available) {
     st.textContent = "新しいバージョン " + r.version + " があります"; btn.hidden = false;
     if (r.notes) { nt.textContent = "アップデート内容\n" + r.notes; nt.hidden = false; }
@@ -2483,13 +2483,13 @@ async function refreshVersionInfo() {
 async function runUpdate(setStatus, onFail) {
   const d = window.vawkDesktop;
   if (!d || updating) return;
-  if (dirty && !(await askConfirm("未保存の変更があります。更新するとアプリが再起動し、保存していない変更は失われます。\n更新しますか?", "更新する"))) return;
+  if (dirty && !(await askConfirm("未保存の変更があります。アップデートするとアプリが再起動し、未保存の変更は失われます。\nアップデートしてもよろしいですか?", "更新する"))) return;
   updating = true;
   setStatus("ダウンロードしています... 0%");
   d.onUpdateProgress((pct) => setStatus("ダウンロードしています... " + pct + "%"));
   try {
     await d.downloadUpdate();
-    setStatus("更新しています。アプリが再起動します...");
+    setStatus("アップデートしています。アプリが再起動します...");
     skipUnloadWarn = true; // 再起動のとき「変更が保存されていません」を出さない
     await d.quitAndInstall();
   } catch (e) {
@@ -2622,7 +2622,7 @@ async function moveCategory(all, from, to, after) {
 async function saveCategory(c, newName, newGrp) {
   if (!newName) return toast("名前を入力してください");
   if (newName !== c.name) {
-    if (!(await askConfirm("カテゴリー「" + c.name + "」を「" + newName + "」に変更します。\nこのカテゴリーの機材も、すべて新しい名前になります。\n(この変更は公開用のサイトにもすぐ反映されます)", "変更する"))) return;
+    if (!(await askConfirm("カテゴリー「" + c.name + "」を「" + newName + "」に変更します。\nこのカテゴリーの機材にも、新しい名前が適用されます。\n(この変更は公開用サイトにも直ちに反映されます)", "変更する"))) return;
     const { error } = await sb.rpc("admin_rename_category", { old_name: c.name, new_name: newName });
     if (error) return toast("変更できませんでした: " + error.message);
   }
@@ -2635,8 +2635,8 @@ async function saveCategory(c, newName, newGrp) {
 }
 
 async function deleteCategory(c, n) {
-  if (n > 0) return toast("「" + c.name + "」の機材が" + n + "件あるため削除できません。先に機材のカテゴリーを変更してください");
-  if (!(await askConfirm("カテゴリー「" + c.name + "」を削除します。(この変更は公開用のサイトにもすぐ反映されます)", "削除する"))) return;
+  if (n > 0) return toast("「" + c.name + "」の機材が" + n + "件登録されているため削除できません。先に機材のカテゴリーを変更してください");
+  if (!(await askConfirm("カテゴリー「" + c.name + "」を削除してもよろしいですか?(この変更は公開用サイトにも直ちに反映されます)", "削除する"))) return;
   const { error } = await sb.rpc("admin_delete_category", { cat_name: c.name });
   if (error) return toast("削除できませんでした: " + error.message);
   toast("削除しました");
@@ -2660,7 +2660,7 @@ document.querySelectorAll(".set-nav button").forEach((b) => b.addEventListener("
 const SHEET_COLS = [
   { key: "category", label: "カテゴリー", w: 130 }, { key: "name", label: "製品名 *", w: 170 }, { key: "maker", label: "メーカー", w: 120 },
   { key: "volt", label: "電圧(V)", w: 70 }, { key: "amp", label: "電流(A)", w: 70 }, { key: "power", label: "消費電力(W)", w: 90 },
-  { key: "ports", label: "コネクター(押して選ぶ)", w: 260 },
+  { key: "ports", label: "コネクター(クリックして選択)", w: 260 },
 ];
 let sheetRows = [];
 const emptySheetRow = () => ({ category: CATEGORIES[0] || "", name: "", maker: "", volt: "", amp: "", power: "", ports: [] });
@@ -2673,9 +2673,9 @@ function parsePortsText(text) {
   const IO = { INPUT: "INPUT", IN: "INPUT", 入力: "INPUT", OUTPUT: "OUTPUT", OUT: "OUTPUT", 出力: "OUTPUT", "IN/OUT": "IN/OUT", IO: "IN/OUT", 入出力: "IN/OUT" };
   for (const part of parts) {
     const m = part.normalize("NFKC").match(/^(\S+)\s+(.+?)\s*(?:[×xX*]\s*(\d+))?$/);
-    if (!m) return { error: "「" + part + "」を読み取れません(例: INPUT HDMI×2)" };
+    if (!m) return { error: "「" + part + "」を読み取れませんでした(例: INPUT HDMI×2)" };
     const io = IO[m[1].toUpperCase()] || IO[m[1]];
-    if (!io) return { error: "「" + m[1] + "」は INPUT / OUTPUT / IN/OUT のどれかにしてください" };
+    if (!io) return { error: "「" + m[1] + "」は INPUT / OUTPUT / IN/OUT のいずれかを指定してください" };
     const type = CONNECTOR_TYPES.find((t) => t.toLowerCase() === m[2].trim().toLowerCase());
     if (!type) return { error: "コネクター「" + m[2] + "」は未登録です(" + CONNECTOR_TYPES.join(" / ") + ")" };
     out.push({ io, kind: "", type, qty: Math.max(1, Math.min(64, parseInt(m[3], 10) || 1)) });
@@ -2696,7 +2696,7 @@ function renderSheet() {
         if (r.category && !CATEGORIES.includes(r.category)) el.append(h("option", { value: r.category }, r.category));
         el.value = r.category;
       } else if (c.key === "ports") {
-        el = h("button", { type: "button", class: "sheet-ports", "data-k": "ports", "data-i": i, title: "押してコネクターを選ぶ", onClick: (e) => openPortsPop(e.currentTarget, r) }, portsSummary(r.ports));
+        el = h("button", { type: "button", class: "sheet-ports", "data-k": "ports", "data-i": i, title: "クリックしてコネクターを選択", onClick: (e) => openPortsPop(e.currentTarget, r) }, portsSummary(r.ports));
         el.addEventListener("paste", (e) => sheetPaste(e, i, ci));
       } else {
         el = h("input", { type: "text", "data-k": c.key, "data-i": i, value: r[c.key] || "", inputmode: ["volt", "amp", "power"].includes(c.key) ? "decimal" : "text" });
@@ -2773,11 +2773,11 @@ $("#sheet-ok").addEventListener("click", async () => {
     const num = (v, label) => { if (String(v).trim() === "") return null; const n = parseFloat(String(v).normalize("NFKC")); return isNaN(n) || n < 0 ? NaN : n; };
     const volt = num(r.volt), amp = num(r.amp);
     let power = num(r.power);
-    if ([volt, amp, power].some((x) => Number.isNaN(x))) return msg(no + "電圧・電流・消費電力は 0 以上の数字で入力してください");
+    if ([volt, amp, power].some((x) => Number.isNaN(x))) return msg(no + "電圧・電流・消費電力は、0 以上の数値で入力してください");
     if (power == null && volt != null && amp != null) power = calcPower(volt, amp);
     items.push({ category: r.category || CATEGORIES[0], name: String(r.name).trim(), maker: String(r.maker).trim(), rated_voltage: volt, rated_current: amp, power_w: power, ports: pt.ports });
   }
-  if (!items.length) return msg("登録する機材がありません");
+  if (!items.length) return msg("登録する機材が入力されていません");
   if (items.length === 1) {
     const it = items[0], dups = findDuplicateEquipment(it.name, null);
     let id = null;
