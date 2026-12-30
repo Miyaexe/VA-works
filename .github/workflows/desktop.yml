@@ -26,7 +26,6 @@ on:
       - "diagram.js"
       - "xlsx.js"
       - "script.js"
-      - "manual.pdf"
 
 permissions:
   contents: write

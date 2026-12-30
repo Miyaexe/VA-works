@@ -60,7 +60,7 @@ function createWindow() {
     backgroundColor: "#ffffff",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "build", "icon.png"),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true }, // plugins: マニュアル(PDF)をアプリ内で表示する
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.loadFile(path.join(__dirname, "app", "index.html"));
 

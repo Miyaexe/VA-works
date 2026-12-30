@@ -288,7 +288,7 @@
         <div data-pane="help" hidden>
           <section class="set-sec">
             <h3>マニュアル</h3>
-            <p class="muted">アプリの操作方法をPDFでご覧いただけます。</p>
+            <p class="muted">アプリの操作方法をご覧いただけます。</p>
             <button type="button" id="btn-manual">マニュアルを開く</button>
           </section>
           <section class="set-sec">
@@ -355,16 +355,16 @@
     </div>
   </dialog>
 
-  <!-- マニュアル(PDF) -->
+  <!-- マニュアル(内容は Supabase の manual 表から読み込む) -->
   <dialog id="manual-dialog" class="manual">
     <div class="set-head">
       <h2>マニュアル</h2>
       <div class="manual-actions">
-        <a id="manual-newtab" href="manual.pdf" target="_blank" rel="noopener">新しいタブで開く</a>
+        <span id="manual-status" class="muted"></span>
         <button type="button" id="manual-close" class="set-x" aria-label="閉じる">✕</button>
       </div>
     </div>
-    <iframe id="manual-frame" title="マニュアル"></iframe>
+    <iframe id="manual-frame" title="マニュアル" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
   </dialog>
 
   <div id="toast" class="toast"></div>

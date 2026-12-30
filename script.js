@@ -2057,13 +2057,34 @@ document.querySelectorAll('input[name="export-dest"]').forEach((r) =>
 $("#btn-pick-folder").addEventListener("click", pickFolder);
 $("#btn-settings").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
-// マニュアル(PDF): アプリ内の画面で表示する。読み込みは開いたときに1回だけ
-$("#btn-manual").addEventListener("click", () => {
-  const f = $("#manual-frame");
-  if (!f.getAttribute("src")) f.src = "manual.pdf#view=FitH";
-  $("#manual-newtab").hidden = !!window.vawkDesktop; // PCアプリには「新しいタブ」がない
+// マニュアル: 内容は Supabase の manual 表にある(書き換えると、公開しなくても全員に反映される)
+// 開くたびに最新を読み込み、読めないとき(オフラインなど)は前回の内容を表示する
+const MANUAL_CACHE = "va-works-manual";
+const MANUAL_STYLE = "body{font-family:'Yu Gothic UI',Meiryo,sans-serif;line-height:1.8;color:#212529;background:#fff;max-width:800px;margin:0 auto;padding:8px 24px 40px;font-size:14px}h1{font-size:24px;color:#1864ab;border-bottom:3px solid #1c7ed6}h2{font-size:18px;color:#1864ab;border-bottom:1px solid #a5d8ff;margin-top:32px}h3{font-size:15px;margin-top:24px}img{max-width:100%;height:auto;border:1px solid #dee2e6;border-radius:6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ced4da;padding:5px 9px;text-align:left;vertical-align:top}th{background:#e7f5ff}li p{margin:2px 0}";
+function showManual(m) {
+  $("#manual-frame").srcdoc = '<!DOCTYPE html><meta charset="UTF-8"><base target="_blank"><style>' + MANUAL_STYLE + "</style>" + m.html;
+}
+async function openManual() {
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(MANUAL_CACHE)); } catch (e) { /* なくても読み込む */ }
+  const status = $("#manual-status");
+  status.textContent = tr("読み込み中...");
+  if (cached) showManual(cached);
+  else $("#manual-frame").srcdoc = "";
   $("#manual-dialog").showModal();
-});
+  let row = null;
+  try {
+    if (sb) row = (await sb.from("manual").select("html,updated_at").eq("id", 1).maybeSingle()).data;
+  } catch (e) { /* 通信できないとき */ }
+  if (!row) {
+    status.textContent = tr(cached ? "最新の内容を取得できませんでした(前回の内容を表示しています)" : "マニュアルを読み込めませんでした。インターネット接続をご確認ください");
+    return;
+  }
+  status.textContent = tr("最終更新: " + new Date(row.updated_at).toLocaleDateString("ja-JP"));
+  if (!cached || cached.updated_at !== row.updated_at) showManual(row);
+  try { localStorage.setItem(MANUAL_CACHE, JSON.stringify(row)); } catch (e) { /* 保存できなくても表示はできる */ }
+}
+$("#btn-manual").addEventListener("click", openManual);
 $("#manual-close").addEventListener("click", () => $("#manual-dialog").close());
 
 // お問い合わせ: contact_messages に追加すると、データベース側から Discord に通知される
