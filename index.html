@@ -8,8 +8,39 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- 起動画面(PCアプリだけ。Web版では URL に ?splash を付けると確認できる) -->
+  <div id="splash" aria-hidden="true">
+    <svg class="splash-logo" viewBox="0 0 512 512">
+      <rect x="16" y="16" width="481" height="481" rx="96" fill="#1c7ed6"/>
+      <rect x="70" y="110" width="161" height="91" rx="14" fill="#fff"/>
+      <rect x="282" y="312" width="161" height="91" rx="14" fill="#fff"/>
+      <path d="M231 156H257V358H283" fill="none" stroke="#ffd43b" stroke-width="14" stroke-linejoin="round"/>
+      <circle cx="231" cy="156" r="15" fill="#ffd43b"/>
+      <circle cx="283" cy="358" r="15" fill="#ffd43b"/>
+    </svg>
+    <div class="splash-name">VA-works</div>
+    <svg class="splash-wire" viewBox="0 0 240 24">
+      <line class="splash-line" x1="21" y1="12" x2="219" y2="12" pathLength="1"/>
+      <circle class="splash-port from" cx="12" cy="12" r="8"/>
+      <circle class="splash-port to" cx="228" cy="12" r="8"/>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("splash");
+      if (!window.vawkDesktop && !/[?&]splash\b/.test(location.search)) { el.remove(); window.splashDone = Promise.resolve(); return; }
+      // つながる(約1.5秒)→ 少し見せる → 消えて作成画面へ
+      window.splashDone = new Promise(function (done) {
+        setTimeout(function () {
+          el.classList.add("out");
+          setTimeout(function () { el.remove(); done(); }, 300);
+        }, 1900);
+      });
+    })();
+  </script>
+
   <div id="config-banner" class="banner" hidden>
-    config.js に Supabase の URL と anon key を設定してください(README参照)。設定するまで機材の登録・保存はできません。
+    config.js に Supabase の URL と anon key を設定してください(README をご参照ください)。設定が完了するまで、機材の登録・保存はご利用いただけません。
   </div>
 
   <header class="topbar">
@@ -113,7 +144,7 @@
       <p id="eq-msg" class="msg"></p>
       <div class="dialog-actions">
         <button type="button" id="eq-cancel">キャンセル</button>
-        <button type="button" id="btn-sheet-eq" title="表計算のような一覧に、1行ずつ入力して一度に登録します(いまの入力内容は表に引き継ぎます)">表で登録</button>
+        <button type="button" id="btn-sheet-eq" title="表形式で複数の機材をまとめて登録できます(入力中の内容は表に引き継がれます)">表で登録</button>
         <button type="submit" id="eq-save" class="primary">保存</button>
       </div>
     </form>
@@ -125,7 +156,7 @@
       <h2>機材を表で一括登録</h2>
       <button type="button" id="sheet-close" class="set-x" aria-label="閉じる">✕</button>
     </div>
-    <p class="muted">1行が1台の機材です。コネクター欄を押すと、入出力・種類・数を選べます。電圧と電流を入れると消費電力は自動で入ります。Excel からコピーして、セルに貼り付けることもできます。Dante が必要な機材は、「＋ 機材登録」の画面から登録してください。</p>
+    <p class="muted">1行につき1台の機材を登録します。コネクター欄をクリックすると、入出力・種類・数を選択できます。電圧と電流を入力すると、消費電力は自動計算されます。Excel からコピーしたデータの貼り付けにも対応しています。Dante をご利用の機材は、「＋ 機材登録」画面から登録してください。</p>
     <div class="sheet-wrap">
       <table class="sheet"><thead id="sheet-head"></thead><tbody id="sheet-body"></tbody></table>
     </div>
@@ -166,7 +197,7 @@
     <div id="update-notes" class="ver-notes"></div>
     <div id="update-progress" class="ver-line" hidden></div>
     <div class="dialog-actions">
-      <button type="button" id="update-later">あとで</button>
+      <button type="button" id="update-later">後で</button>
       <button type="button" id="update-now" class="primary">アップデート</button>
     </div>
   </dialog>
@@ -213,7 +244,7 @@
             <h3>テーマ</h3>
             <label><input type="radio" name="theme" value="light"> ライト</label>
             <label><input type="radio" name="theme" value="dark"> ダーク</label>
-            <label><input type="radio" name="theme" value="system"> この端末の設定に合わせる</label>
+            <label><input type="radio" name="theme" value="system"> 端末の設定に合わせる</label>
           </section>
           <section class="set-sec">
             <h3>バージョン情報</h3>
@@ -257,9 +288,9 @@
         <div data-pane="contact" hidden>
           <section class="set-sec">
             <h3>お問い合わせ</h3>
-            <p class="muted">不具合の報告や要望はここから送れます。</p>
+            <p class="muted">不具合のご報告やご要望は、こちらからお送りください。</p>
             <form id="contact-form">
-              <label class="field">ユーザーネーム <input id="contact-name" type="text" maxlength="50" autocomplete="off" required></label>
+              <label class="field">ユーザー名 <input id="contact-name" type="text" maxlength="50" autocomplete="off" required></label>
               <label class="field">お問い合わせ内容 <textarea id="contact-message" rows="6" maxlength="2000" required></textarea></label>
               <div class="acct-actions"><button type="submit" id="contact-send" class="primary">送信</button><span id="contact-msg" class="msg" role="status"></span></div>
             </form>
@@ -268,7 +299,7 @@
         <div data-pane="save" hidden>
           <section class="set-sec">
             <h3>自動保存</h3>
-            <p class="muted">いちど .vawk ファイルに保存すると、そのファイルに自動で上書きします。</p>
+            <p class="muted">一度 .vawk ファイルに保存すると、以降はそのファイルへ自動的に上書き保存します。</p>
             <label><input type="radio" name="save-mode" value="manual"> 手動保存のみ</label>
             <label><input type="radio" name="save-mode" value="auto10"> 10分ごとに自動保存</label>
             <label><input type="radio" name="save-mode" value="auto30"> 30分ごとに自動保存</label>

@@ -30,7 +30,7 @@
 
   // 開発用サイトの目印
   document.body.insertBefore(
-    el("div", { id: "dev-banner", class: "dev-banner" }, "開発用サイト(確認用のプレビューです。公開用サイトではありません)"),
+    el("div", { id: "dev-banner", class: "dev-banner" }, "開発用サイト(確認用プレビューです。公開用サイトではありません)"),
     document.body.firstChild
   );
 
@@ -167,7 +167,7 @@
     } catch (e) {
       box.textContent = "";
       box.append(el("p", { class: "msg" }, e.code === "no_token"
-        ? "GitHub の鍵がまだ設定されていません。Supabase の Edge Functions → Secrets に GITHUB_TOKEN を追加してください。"
+        ? "GitHub のアクセストークンが未設定です。Supabase の Edge Functions → Secrets に GITHUB_TOKEN を追加してください。"
         : e.message));
       return;
     }
@@ -179,10 +179,10 @@
     go.addEventListener("click", async () => {
       if (!notes.value.trim()) { msg.textContent = "アップデート内容を入力してください(PCアプリの更新通知に表示されます)"; notes.focus(); return; }
       msg.textContent = "";
-      const ok = await askConfirm("開発用の内容を公開用サイトに反映します。公開用サイトを使っている人にすぐ反映されます。\n\nバージョン: " + verIn.value, "公開する");
+      const ok = await askConfirm("開発用の内容を公開用サイトに反映します。公開用サイトの利用者には直ちに反映されます。\n\nバージョン: " + verIn.value, "公開する");
       if (!ok) return;
       go.disabled = true;
-      msg.textContent = "公開しています...(画面の記録を作成中)";
+      msg.textContent = "公開処理中です...(画面の記録を作成しています)";
         await new Promise((r) => setTimeout(r, 50));
       try {
         const screenshot = await captureScreen();
@@ -196,7 +196,7 @@
     });
     box.append(
       el("p", {}, "開発用: ", el("code", {}, st.devSha), " / 公開中: ", el("code", {}, st.mainSha), st.live ? "  (最新の記録: " + st.live.version + ")" : ""),
-      st.sameAsLive ? el("p", { class: "muted" }, "開発用と公開用は同じ内容です。公開する変更はありません。") : null,
+      st.sameAsLive ? el("p", { class: "muted" }, "開発用と公開用は同一の内容です。公開する変更はありません。") : null,
       el("label", { class: "field" }, "バージョン", verIn),
       el("label", { class: "field" }, "アップデート内容(必須・PCアプリの更新通知に表示されます)", notes),
       el("div", { class: "rel-scroll" }, changesView(st.changes)),
@@ -238,7 +238,7 @@
   }
 
   async function rollback(r) {
-    const ok = await askConfirm("公開用サイトを「" + r.version + "」の内容に戻します。\n開発用サイトは変わりません。", "この版に戻す");
+    const ok = await askConfirm("公開用サイトを「" + r.version + "」の内容に戻します。よろしいですか?\n開発用サイトは変更されません。", "この版に戻す");
     if (!ok) return;
     try {
       await call({ action: "rollback", release_id: r.id });
