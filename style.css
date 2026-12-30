@@ -216,6 +216,11 @@ dialog.settings[open] { display: flex; flex-direction: column; }
   .set-body { flex-direction: column; }
   .set-nav { width: auto; flex-direction: row; border-right: 0; border-bottom: 1px solid #e9ecef; }
 }
+/* マニュアルの表示 */
+dialog.manual { width: 960px; max-width: 96vw; height: 92vh; max-height: 92vh; padding: 0; overflow: hidden; }
+dialog.manual[open] { display: flex; flex-direction: column; }
+.manual-actions { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+#manual-frame { flex: 1; width: 100%; border: 0; background: #fff; }
 .field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 13px; }
 .field input { max-width: 320px; }
 .field textarea { font: inherit; padding: 6px 8px; border: 1px solid #ced4da; border-radius: 6px; width: 100%; box-sizing: border-box; resize: vertical; }
@@ -249,7 +254,11 @@ input.need { outline: 2px solid #e03131; background: #fff5f5; }
 .dev-banner { background: #e8590c; color: #fff; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 8px; }
 .publish-btn { background: #2b8a3e; color: #fff; border-color: #2b8a3e; font-weight: 700; }
 .publish-btn[hidden] { display: none; }
-dialog.release { width: 720px; max-height: 88vh; overflow: auto; }
+dialog.release { width: 720px; max-height: 88vh; overflow: hidden; }
+/* 中身だけをスクロールし、見出し・タブ・閉じるボタンは動かさない */
+dialog.release[open] { display: flex; flex-direction: column; }
+.release > h2, .release > .tabs, .release > .dialog-actions { flex: none; }
+.rel-body { flex: 1; min-height: 0; overflow-y: auto; }
 .release .field { display: flex; flex-direction: column; gap: 3px; margin: 10px 0; font-size: 13px; }
 .release textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .rel-scroll { max-height: 220px; overflow: auto; border: 1px solid #e9ecef; border-radius: 8px; padding: 6px 12px; margin-top: 8px; font-size: 12.5px; }

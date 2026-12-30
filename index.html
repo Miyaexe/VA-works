@@ -231,7 +231,7 @@
         <button type="button" role="tab" data-tab="account">アカウント</button>
         <button type="button" role="tab" data-tab="save">保存</button>
         <button type="button" role="tab" data-tab="categories" id="tab-categories" hidden>カテゴリー</button>
-        <button type="button" role="tab" data-tab="contact">お問い合わせ</button>
+        <button type="button" role="tab" data-tab="help">ヘルプ</button>
       </nav>
       <div class="set-pane">
         <div data-pane="general">
@@ -285,7 +285,12 @@
             <div id="cat-list"></div>
           </section>
         </div>
-        <div data-pane="contact" hidden>
+        <div data-pane="help" hidden>
+          <section class="set-sec">
+            <h3>マニュアル</h3>
+            <p class="muted">アプリの操作方法をご覧いただけます。</p>
+            <button type="button" id="btn-manual">マニュアルを開く</button>
+          </section>
           <section class="set-sec">
             <h3>お問い合わせ</h3>
             <p class="muted">不具合のご報告やご要望は、こちらからお送りください。</p>
@@ -348,6 +353,18 @@
       <button type="button" id="export-cancel">キャンセル</button>
       <button type="button" id="export-run" class="primary">出力</button>
     </div>
+  </dialog>
+
+  <!-- マニュアル(内容は Supabase の manual 表から読み込む) -->
+  <dialog id="manual-dialog" class="manual">
+    <div class="set-head">
+      <h2>マニュアル</h2>
+      <div class="manual-actions">
+        <span id="manual-status" class="muted"></span>
+        <button type="button" id="manual-close" class="set-x" aria-label="閉じる">✕</button>
+      </div>
+    </div>
+    <iframe id="manual-frame" title="マニュアル" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
   </dialog>
 
   <div id="toast" class="toast"></div>

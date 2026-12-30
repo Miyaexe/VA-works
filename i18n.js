@@ -124,7 +124,7 @@ const I18N_EXACT = {
   "カテゴリー": "Categories", "カテゴリーの追加": "Add category", "カテゴリーの編集": "Edit categories", "カテゴリー名": "Category name", "追加": "Add", "削除": "Delete",
   "テーマ": "Theme", "ライト": "Light", "ダーク": "Dark", "端末の設定に合わせる": "Match this device",
   "言語": "Language", "表示する言語を選びます。": "Choose the display language.",
-  "お問い合わせ": "Contact", "不具合のご報告やご要望は、こちらからお送りください。": "Send bug reports and requests here.",
+  "お問い合わせ": "Contact", "ヘルプ": "Help", "マニュアル": "Manual", "マニュアルを開く": "Open manual", "アプリの操作方法をご覧いただけます。": "Read how to use the app (Japanese).", "最新の内容を取得できませんでした(前回の内容を表示しています)": "Couldn't get the latest version (showing the previous one)", "マニュアルを読み込めませんでした。インターネット接続をご確認ください": "Couldn't load the manual. Check your internet connection.", "不具合のご報告やご要望は、こちらからお送りください。": "Send bug reports and requests here.",
   "ユーザー名": "Username", "お問い合わせ内容": "Message", "送信": "Send",
   "ユーザー名とお問い合わせ内容を入力してください": "Enter your username and message",
   "送信できませんでした。時間をおいて再度お試しください。": "Could not send. Please try again later",
@@ -137,6 +137,7 @@ const I18N_EXACT = {
 
 // 文字列の一部が変わるもの(名前・数字などを含む)
 const I18N_PATTERNS = [
+  [/^最終更新: (.*)$/, "Last updated: $1"],
   [/^シート上の機材 \((\d+)台\)$/, "Equipment on sheet ($1)"],
   [/^合計消費電力: (.*)$/, "Total power: $1"],
   [/^解像度: (.*)$/, "Resolution: $1"], [/^消費電力: (.*)$/, "Power: $1"],

@@ -159,3 +159,13 @@ grant insert (username, message) on public.contact_messages to anon, authenticat
 -- Discord への通知: Webhook の URL は秘密なので、ここには書かず Supabase の Vault に
 -- discord_contact_webhook という名前で保存する。通知の関数 public.notify_contact_message() と
 -- トリガー contact_messages_notify は本番に適用済み(migration: notify_discord_on_contact_message)。
+
+-- ⑪ アプリ内マニュアル。読むのはだれでも可。アプリからの書き換えは不可(SQL でだけ更新する)
+create table if not exists public.manual (
+  id int primary key default 1 check (id = 1),
+  html text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.manual enable row level security;
+drop policy if exists "manual_read" on public.manual;
+create policy "manual_read" on public.manual for select using (true);

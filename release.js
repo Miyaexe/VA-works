@@ -66,8 +66,10 @@
       el("button", { type: "button", class: "tab active", "data-rtab": "pub", onClick: () => showTab("pub") }, "公開する"),
       el("button", { type: "button", class: "tab", "data-rtab": "hist", onClick: () => showTab("hist") }, "公開履歴 / ロールバック")
     ),
-    el("div", { id: "rel-pub" }),
-    el("div", { id: "rel-hist", hidden: true }),
+    el("div", { class: "rel-body" },
+      el("div", { id: "rel-pub" }),
+      el("div", { id: "rel-hist", hidden: true })
+    ),
     el("div", { class: "dialog-actions" }, el("button", { type: "button", id: "rel-close", onClick: () => dlg.close() }, "閉じる"))
   );
   document.body.append(dlg);
