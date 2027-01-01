@@ -1,14 +1,14 @@
 // 開発用 → 公開用 の反映(公開)・公開履歴・ロールバック。開発用サイトで、管理者だけが使えます。
 // 実際の反映は Supabase の Edge Function「publish」が行います(GitHub の鍵はそこにだけ置いてあります)。
 (function () {
-  if (window.IS_DESKTOP_APP) return; // デスクトップアプリには、開発用/公開用の切り替えはありません
+  if (window.IS_DESKTOP_APP && !window.IS_DEV_APP) return; // デスクトップアプリは、開発用(VA-works Dev)だけで公開できます
   const REPO_URL = "https://github.com/Miyaexe/va-works";
   const prodHosts = (typeof CONFIG !== "undefined" && CONFIG.PROD_HOSTS) || [];
 
   // 公開用サイトかどうか(公開用: 登録済みのホスト / main ブランチのアドレス / 独自ドメイン)
   function isProdSite() {
     const hn = location.hostname;
-    if (location.protocol === "file:" || hn === "localhost" || hn === "127.0.0.1") return false;
+    if (window.IS_DEV_APP || location.protocol === "file:" || hn === "localhost" || hn === "127.0.0.1") return false;
     if (prodHosts.includes(hn) || hn.includes("-git-main-")) return true;
     return !hn.endsWith(".vercel.app");
   }
@@ -30,7 +30,7 @@
 
   // 開発用サイトの目印
   document.body.insertBefore(
-    el("div", { id: "dev-banner", class: "dev-banner" }, "開発用サイト(確認用プレビューです。公開用サイトではありません)"),
+    el("div", { id: "dev-banner", class: "dev-banner" }, window.IS_DEV_APP ? "開発用アプリ(確認用です。公開用アプリではありません)" : "開発用サイト(確認用プレビューです。公開用サイトではありません)"),
     document.body.firstChild
   );
 
@@ -196,7 +196,10 @@
         go.disabled = false;
       }
     });
+    // 開発用アプリに入っている版が古いと、確認していない変更まで公開してしまうので知らせる
+    const stale = window.IS_DEV_APP && window.DEV_BUILD_SHA && window.DEV_BUILD_SHA !== st.devSha;
     box.append(
+      stale ? el("p", { class: "msg" }, "このアプリ(" + window.DEV_BUILD_SHA + ")は最新の開発版(" + st.devSha + ")と異なります。公開されるのは最新の開発版です。アップデートして確認してから公開してください。") : null,
       el("p", {}, "開発用: ", el("code", {}, st.devSha), " / 公開中: ", el("code", {}, st.mainSha), st.live ? "  (最新の記録: " + st.live.version + ")" : ""),
       st.sameAsLive ? el("p", { class: "muted" }, "開発用と公開用は同一の内容です。公開する変更はありません。") : null,
       el("label", { class: "field" }, "バージョン", verIn),

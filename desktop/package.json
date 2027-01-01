@@ -9,7 +9,9 @@
   "scripts": {
     "prepare-app": "node scripts/prepare.js",
     "start": "npm run prepare-app && electron .",
-    "dist": "npm run prepare-app && electron-builder --win nsis --publish never"
+    "dist": "npm run prepare-app && electron-builder --win nsis --publish never",
+    "start:dev": "node scripts/prepare.js --dev && electron .",
+    "dist:dev": "node scripts/prepare.js --dev && electron-builder --config electron-builder.dev.js --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "33.2.1",

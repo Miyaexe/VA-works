@@ -6,6 +6,11 @@ const path = require("path");
 const isVawk = (p) => typeof p === "string" && p.toLowerCase().endsWith(".vawk");
 const vawkFromArgs = (args) => args.slice(1).find((a) => isVawk(a) && fs.existsSync(a));
 
+// 開発用アプリ(VA-works Dev)かどうか。名前・アイコンを分ける
+const IS_DEV = app.getName() === "VA-works Dev";
+const APP_ID = IS_DEV ? "com.vaworks.desktop.dev" : "com.vaworks.desktop";
+const ICON = path.join(__dirname, "build", IS_DEV ? "icon-dev.png" : "icon.png");
+
 let win = null;
 let pendingOpen = vawkFromArgs(process.argv) || null; // 起動時に渡された .vawk(まだ画面の準備ができていない)
 let rendererReady = false;
@@ -42,7 +47,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    app.setAppUserModelId("com.vaworks.desktop");
+    app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(null);
     createWindow();
     startupCheck = checkUpdate(); // 画面の読み込みを待たずに、起動と同時に更新を確認しはじめる
@@ -56,13 +61,14 @@ function createWindow() {
     height: 920,
     minWidth: 960,
     minHeight: 600,
-    title: "VA-works",
+    title: IS_DEV ? "VA-works Dev" : "VA-works",
     backgroundColor: "#ffffff",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "build", "icon.png"),
+    icon: ICON,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.loadFile(path.join(__dirname, "app", "index.html"));
+  if (IS_DEV) win.on("page-title-updated", (e) => e.preventDefault()); // タイトルを「VA-works Dev」のままにする
 
   // 外のサイトへのリンクは、アプリの中ではなく標準のブラウザで開く
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -184,7 +190,7 @@ async function checkUpdate() {
     const r = await updater().checkForUpdates();
     const version = r && r.updateInfo && r.updateInfo.version;
     const available = !!(r && (r.isUpdateAvailable !== undefined ? r.isUpdateAvailable : version && version !== current));
-    const notes = available ? await releaseNotes(version, r.updateInfo.releaseNotes) : "";
+    const notes = available && !IS_DEV ? await releaseNotes(version, r.updateInfo.releaseNotes) : "";
     return { current, available, version, notes };
   } catch (e) {
     return { current, error: String((e && e.message) || e) };
