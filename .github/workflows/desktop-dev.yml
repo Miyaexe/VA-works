@@ -1,0 +1,62 @@
+name: 開発用の Windows インストーラーを作る
+
+# dev に push すると、開発用アプリ(VA-works Dev)を作り直して、Releases の「desktop-dev」(プレリリース)に載せます。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-dev
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 部品を入れる
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: バージョンを書き込む
+        working-directory: desktop
+        run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+
+      - name: インストーラーを作る
+        working-directory: desktop
+        run: npm run dist:dev
+
+      - name: Releases に載せる
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="desktop-dev"
+          V="1.0.${{ github.run_number }}"
+          FILE="desktop/dist/VA-works-Dev-Setup-$V.exe"
+          echo "開発用アプリ $V(${GITHUB_SHA::7})です。確認用のため、公開用には使わないでください。" > notes.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "VA-works Dev(開発用)" --notes-file notes.txt --target "$GITHUB_SHA"
+          fi
+          ASSETS=("$FILE")
+          [ -f "$FILE.blockmap" ] && ASSETS+=("$FILE.blockmap")
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          # latest.yml は最後に載せる(本体より先に新しい版が見えないように)
+          gh release upload "$TAG" desktop/dist/latest.yml --clobber
+          gh release edit "$TAG" --prerelease --notes-file notes.txt
+          # 古いインストーラーは2世代だけ残す
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep '\.exe$' | sort -V | head -n -2 | while read -r old; do
+            gh release delete-asset "$TAG" "$old" --yes
+            gh release delete-asset "$TAG" "$old.blockmap" --yes || true
+          done
