@@ -28,6 +28,9 @@
     return e;
   };
 
+  // 開発用だけの見た目は、ここに書く(style.css を変えると、公開のときに公開用アプリの更新通知が出る)
+  document.head.append(el("style", {}, ".rel-updates { max-height: 180px; overflow-y: auto; font-size: 13px; } .rel-update { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; } .rel-update span { flex: 1; }"));
+
   // 開発用サイトの目印
   document.body.insertBefore(
     el("div", { id: "dev-banner", class: "dev-banner" }, window.IS_DEV_APP ? "開発用アプリ(確認用です。公開用アプリではありません)" : "開発用サイト(確認用プレビューです。公開用サイトではありません)"),

@@ -17,6 +17,9 @@ on:
       - main
     paths:
       - "desktop/**"
+      # 開発用アプリだけのファイルと、release.js(開発用だけの機能)の変更では、公開用アプリを作り直さない(更新通知を出さない)
+      - "!desktop/electron-builder.dev.js"
+      - "!desktop/build/icon-dev.png"
       - "index.html"
       - "style.css"
       - "config.js"
