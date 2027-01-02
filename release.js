@@ -160,6 +160,29 @@
     }
   }
 
+  // 未公開のアップデート(前の公開のあとに開発用で行った変更)を一覧にする。
+  // チェックを付けたものが「アップデート内容」に1行ずつ並ぶ(手で直した文章はそのまま残る)。
+  function updatesPicker(commits, notes, onChange) {
+    const items = commits.map((c) => {
+      const line = "・" + c.message;
+      const box = el("input", { type: "checkbox" });
+      box.checked = true;
+      box.addEventListener("change", () => {
+        const lines = notes.value.split("\n").filter((l) => l !== line);
+        if (box.checked) lines.push(line);
+        notes.value = lines.join("\n").replace(/^\n+/, "");
+        onChange();
+      });
+      return { line, box, row: el("label", { class: "rel-update" }, box, el("span", {}, c.message), el("code", {}, c.sha)) };
+    });
+    notes.value = items.map((i) => i.line).join("\n");
+    return el("div", {},
+      el("h4", {}, "今回まとめて公開するアップデート(" + items.length + "件)"),
+      el("p", { class: "muted" }, "チェックを外すと、アップデート内容の文章から外れます(変更そのものは、すべて公開されます)。"),
+      el("div", { class: "rel-updates" }, items.map((i) => i.row))
+    );
+  }
+
   async function loadStatus() {
     const box = $q("#rel-pub");
     box.textContent = "確認中...";
@@ -175,10 +198,22 @@
     }
     box.textContent = "";
     const verIn = el("input", { id: "rel-version", type: "text", maxlength: "40", value: st.nextVersion });
-    const notes = el("textarea", { id: "rel-notes", rows: "3", maxlength: "1000", placeholder: "例: 機材リストの重複確認を追加しました" });
+    const notes = el("textarea", { id: "rel-notes", rows: "6", maxlength: "1000", placeholder: "例: 機材リストの重複確認を追加しました" });
     const msg = el("p", { class: "msg", id: "rel-msg" });
     const go = el("button", { type: "button", class: "primary", id: "rel-go", disabled: st.sameAsLive }, "公開用サイトに公開する");
+    const NOTES_MAX = 1000; // サーバー側はこれより後ろを切り捨てる
+    const count = el("span", { class: "muted" });
+    const updateCount = () => {
+      const n = notes.value.length;
+      count.textContent = n + " / " + NOTES_MAX + "文字" + (n > NOTES_MAX ? "(長すぎます。短くしてください)" : "");
+      count.className = n > NOTES_MAX ? "msg" : "muted";
+    };
+    notes.addEventListener("input", updateCount);
+    const commits = (st.changes && st.changes.commits) || [];
+    const picker = !st.sameAsLive && commits.length ? updatesPicker(commits, notes, updateCount) : null;
+    updateCount();
     go.addEventListener("click", async () => {
+      if (notes.value.length > NOTES_MAX) { msg.textContent = "アップデート内容は" + NOTES_MAX + "文字以内にしてください"; notes.focus(); return; }
       if (!notes.value.trim()) { msg.textContent = "アップデート内容を入力してください(PCアプリの更新通知に表示されます)"; notes.focus(); return; }
       msg.textContent = "";
       const ok = await askConfirm("開発用の内容を公開用サイトに反映します。公開用サイトの利用者には直ちに反映されます。\n\nバージョン: " + verIn.value, "公開する");
@@ -198,16 +233,17 @@
     });
     // 開発用アプリに入っている版が古いと、確認していない変更まで公開してしまうので知らせる
     const stale = window.IS_DEV_APP && window.DEV_BUILD_SHA && window.DEV_BUILD_SHA !== st.devSha;
-    box.append(
+    box.append(...[
       stale ? el("p", { class: "msg" }, "このアプリ(" + window.DEV_BUILD_SHA + ")は最新の開発版(" + st.devSha + ")と異なります。公開されるのは最新の開発版です。アップデートして確認してから公開してください。") : null,
       el("p", {}, "開発用: ", el("code", {}, st.devSha), " / 公開中: ", el("code", {}, st.mainSha), st.live ? "  (最新の記録: " + st.live.version + ")" : ""),
       st.sameAsLive ? el("p", { class: "muted" }, "開発用と公開用は同一の内容です。公開する変更はありません。") : null,
+      picker,
       el("label", { class: "field" }, "バージョン", verIn),
-      el("label", { class: "field" }, "アップデート内容(必須・PCアプリの更新通知に表示されます)", notes),
+      el("label", { class: "field" }, "アップデート内容(必須・PCアプリの更新通知に表示されます)", notes, count),
       el("div", { class: "rel-scroll" }, changesView(st.changes)),
       msg,
       el("div", { class: "dialog-actions" }, go)
-    );
+    ].filter(Boolean));
   }
 
   async function loadHistory() {

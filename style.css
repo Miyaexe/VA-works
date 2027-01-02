@@ -254,6 +254,9 @@ input.need { outline: 2px solid #e03131; background: #fff5f5; }
 .dev-banner { background: #e8590c; color: #fff; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 8px; }
 .publish-btn { background: #2b8a3e; color: #fff; border-color: #2b8a3e; font-weight: 700; }
 .publish-btn[hidden] { display: none; }
+.rel-updates { max-height: 180px; overflow-y: auto; font-size: 13px; }
+.rel-update { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
+.rel-update span { flex: 1; }
 dialog.release { width: 720px; max-height: 88vh; overflow: hidden; }
 /* 中身だけをスクロールし、見出し・タブ・閉じるボタンは動かさない */
 dialog.release[open] { display: flex; flex-direction: column; }
