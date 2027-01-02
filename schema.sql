@@ -169,3 +169,4 @@ create table if not exists public.manual (
 alter table public.manual enable row level security;
 drop policy if exists "manual_read" on public.manual;
 create policy "manual_read" on public.manual for select using (true);
+grant select on public.manual to anon, authenticated;
